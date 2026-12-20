@@ -1,0 +1,163 @@
+// Utilidades del servidor: base de datos (Supabase), notificaciones push y Whoop.
+import webpush from 'web-push';
+import fs from 'node:fs';
+import * as E from '../public/engine.js';
+
+export const ID_RE = /^[a-z0-9]{16,64}$/;
+const SB = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+export const hasDB = !!(SB && KEY);
+
+// ───────── respuesta ─────────
+export function send(res, code, data, type) {
+  res.statusCode = code;
+  res.setHeader('Cache-Control', 'no-store');
+  if (type) { res.setHeader('Content-Type', type); return res.end(String(data)); }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
+export function redirect(res, url) { res.statusCode = 302; res.setHeader('Location', url); res.end(); }
+export async function body(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+  const chunks = []; for await (const c of req) chunks.push(c);
+  const raw = Buffer.concat(chunks).toString(); return raw ? JSON.parse(raw) : {};
+}
+export function query(req) { return req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams); }
+export function origin(req) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  return `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+}
+
+// ───────── Supabase (REST) ─────────
+async function sb(path, { method = 'GET', data, prefer } = {}) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    body: data !== undefined ? JSON.stringify(data) : undefined,
+  });
+  if (!r.ok) throw new Error(`Supabase ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const enc = encodeURIComponent;
+
+// almacén local para probar sin Supabase (npm run dev)
+const DEV = process.env.LIFEOS_DEV_DB || '/tmp/lifeos-dev.json';
+const dl = () => { try { return JSON.parse(fs.readFileSync(DEV, 'utf8')); } catch { return { users: {}, subs: {}, sent: {}, opens: [] }; } };
+const ds = (d) => fs.writeFileSync(DEV, JSON.stringify(d));
+
+export const db = {
+  async getUser(id) {
+    if (!hasDB) return dl().users[id] || null;
+    return (await sb(`users?id=eq.${enc(id)}&select=*`))[0] || null;
+  },
+  async listUsers() {
+    if (!hasDB) return Object.values(dl().users);
+    return sb('users?select=id,state,whoop,whoop_tokens&state=not.is.null');
+  },
+  async saveState(id, state) {
+    if (!hasDB) { const d = dl(); d.users[id] = { ...(d.users[id] || { id }), state }; return ds(d); }
+    await sb('users?on_conflict=id', { method: 'POST', data: { id, state, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates,return=minimal' });
+  },
+  async saveWhoop(id, whoop, whoop_tokens) {
+    const patch = { whoop, ...(whoop_tokens !== undefined ? { whoop_tokens } : {}) };
+    if (!hasDB) { const d = dl(); d.users[id] = { ...(d.users[id] || { id }), ...patch }; return ds(d); }
+    await sb('users?on_conflict=id', { method: 'POST', data: { id, ...patch }, prefer: 'resolution=merge-duplicates,return=minimal' });
+  },
+  async addSub(id, sub) {
+    if (!hasDB) { const d = dl(); d.subs[sub.endpoint] = { user_id: id, sub }; return ds(d); }
+    await sb('push_subs?on_conflict=endpoint', { method: 'POST', data: { endpoint: sub.endpoint, user_id: id, sub }, prefer: 'resolution=merge-duplicates,return=minimal' });
+  },
+  async subsFor(id) {
+    if (!hasDB) return Object.entries(dl().subs).filter(([, v]) => v.user_id === id).map(([endpoint, v]) => ({ endpoint, sub: v.sub }));
+    return sb(`push_subs?user_id=eq.${enc(id)}&select=endpoint,sub`);
+  },
+  async delSub(endpoint) {
+    if (!hasDB) { const d = dl(); delete d.subs[endpoint]; return ds(d); }
+    await sb(`push_subs?endpoint=eq.${enc(endpoint)}`, { method: 'DELETE' });
+  },
+  async sentKeys(id, keys) {
+    if (!keys.length) return new Set();
+    if (!hasDB) { const s = dl().sent[id] || []; return new Set(keys.filter(k => s.includes(k))); }
+    const list = keys.map(k => `"${k.replace(/"/g, '')}"`).join(',');
+    const rows = await sb(`notif_log?user_id=eq.${enc(id)}&key=in.(${enc(list)})&select=key`);
+    return new Set(rows.map(r => r.key));
+  },
+  async markSent(id, keys) {
+    if (!keys.length) return;
+    if (!hasDB) { const d = dl(); d.sent[id] = [...(d.sent[id] || []), ...keys].slice(-3000); return ds(d); }
+    await sb('notif_log?on_conflict=user_id,key', { method: 'POST', data: keys.map(key => ({ user_id: id, key })), prefer: 'resolution=ignore-duplicates,return=minimal' });
+  },
+  async cleanup() {
+    if (!hasDB) return;
+    const week = new Date(Date.now() - 7 * 86400000).toISOString();
+    await sb(`notif_log?sent_at=lt.${enc(week)}`, { method: 'DELETE' });
+    await sb(`app_opens?at=lt.${enc(week)}`, { method: 'DELETE' });
+  },
+  async addOpen(id, app, date) {
+    if (!hasDB) { const d = dl(); d.opens.push({ user_id: id, app, local_date: date }); return ds(d); }
+    await sb('app_opens', { method: 'POST', data: { user_id: id, app, local_date: date }, prefer: 'return=minimal' });
+  },
+  async opensCount(id, date) {
+    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date === date).length;
+    return (await sb(`app_opens?user_id=eq.${enc(id)}&local_date=eq.${enc(date)}&select=id`)).length;
+  },
+};
+
+// ───────── push ─────────
+export function pushReady() {
+  const { VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv } = process.env;
+  if (!pub || !priv) return false;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:lifeos@example.com', pub, priv);
+  return true;
+}
+export async function sendPush(id, payload) {
+  if (!pushReady()) return 0;
+  const url = payload.url?.startsWith('#') ? '/' + payload.url : payload.url;
+  let n = 0;
+  for (const { endpoint, sub } of await db.subsFor(id)) {
+    try { await webpush.sendNotification(sub, JSON.stringify({ ...payload, url }), { TTL: 600, urgency: 'high' }); n++; }
+    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) await db.delSub(endpoint); }
+  }
+  return n;
+}
+
+// ───────── Whoop (API v2) ─────────
+const W_AUTH = 'https://api.prod.whoop.com/oauth/oauth2/auth';
+const W_TOKEN = 'https://api.prod.whoop.com/oauth/oauth2/token';
+const W_API = 'https://api.prod.whoop.com/developer/v2';
+export const WHOOP_SCOPES = 'offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement';
+export function whoopAuthUrl(req, u) {
+  const p = new URLSearchParams({ response_type: 'code', client_id: process.env.WHOOP_CLIENT_ID || '', redirect_uri: `${origin(req)}/api/whoop/callback`, scope: WHOOP_SCOPES, state: `${u}.${Math.random().toString(36).slice(2, 10)}` });
+  return `${W_AUTH}?${p}`;
+}
+async function tokenCall(params) {
+  const r = await fetch(W_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: process.env.WHOOP_CLIENT_ID, client_secret: process.env.WHOOP_CLIENT_SECRET, ...params }) });
+  if (!r.ok) throw new Error(`Whoop token ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = await r.json();
+  return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000 };
+}
+export const whoopExchange = (req, code) => tokenCall({ grant_type: 'authorization_code', code, redirect_uri: `${origin(req)}/api/whoop/callback` });
+
+export async function whoopSync(user) {
+  let t = user.whoop_tokens; if (!t?.refresh_token) throw new Error('Whoop sin conectar');
+  if (Date.now() > (t.expires_at || 0) - 60000) t = { ...t, ...(await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh_token, scope: 'offline' })) };
+  const get = async (p) => { const r = await fetch(W_API + p, { headers: { Authorization: `Bearer ${t.access_token}` } }); if (!r.ok) throw new Error(`Whoop ${p} ${r.status}`); return r.json(); };
+  const tz = user.state?.profile?.tz || 'Europe/Madrid';
+  const loc = (iso) => E.localNow(tz, new Date(iso));
+  const [rec, sl, cy, wo] = await Promise.all([get('/recovery?limit=1'), get('/activity/sleep?limit=5'), get('/cycle?limit=1'), get('/activity/workout?limit=10')]);
+  const whoop = { updatedAt: Date.now() };
+  const sleep = (sl.records || []).find(s => !s.nap && s.score_state === 'SCORED');
+  if (sleep) {
+    const e = loc(sleep.end), s = loc(sleep.start); const st = sleep.score?.stage_summary || {};
+    const ms = (st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0);
+    whoop.sleep = { date: e.date, hours: Math.round(ms / 36e5 * 10) / 10, performance: Math.round(sleep.score?.sleep_performance_percentage ?? 0), startMin: s.date === e.date ? s.min : s.min - 1440, endMin: e.min };
+  }
+  const r0 = (rec.records || [])[0];
+  if (r0?.score) whoop.recovery = { date: whoop.sleep?.date || loc(r0.created_at).date, score: Math.round(r0.score.recovery_score), hrv: Math.round(r0.score.hrv_rmssd_milli), rhr: Math.round(r0.score.resting_heart_rate) };
+  const c0 = (cy.records || [])[0]; if (c0?.score) whoop.strain = c0.score.strain;
+  whoop.workouts = (wo.records || []).map(w => ({ id: w.id, date: loc(w.start).date, startMin: loc(w.start).min, sport: w.sport_name || String(w.sport_id ?? ''), strain: w.score?.strain })).filter(w => w.date >= E.addDays(loc(new Date().toISOString()).date, -7));
+  await db.saveWhoop(user.id, whoop, t);
+  return whoop;
+}
