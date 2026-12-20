@@ -10,7 +10,7 @@ export default async function handler(req, res) {
       const tz = user?.state?.profile?.tz || 'Europe/Madrid';
       const date = E.logicalNow(E.localNow(tz)).date;
       const opensToday = user ? await db.opensCount(u, date) : 0;
-      return send(res, 200, { state: user?.state || null, whoop: user?.whoop || null, opensToday });
+      return send(res, 200, { state: user?.state || null, whoop: user?.whoop || null, opensToday, ai: !!process.env.ANTHROPIC_API_KEY });
     }
     if (req.method === 'PUT' || req.method === 'POST') {
       const { u, state } = await body(req);

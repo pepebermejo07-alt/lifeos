@@ -8,6 +8,13 @@ const SB = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 export const hasDB = !!(SB && KEY);
 
+// ───────── Supabase Storage (fotos) ─────────
+export const BUCKET = 'lifeos';
+export async function storage(path, { method = 'GET', data, type = 'application/json', raw } = {}) {
+  return fetch(`${SB}/storage/v1/${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': type, 'x-upsert': 'true' }, body: raw ?? (data !== undefined ? JSON.stringify(data) : undefined) });
+}
+export const storageBase = () => `${SB}/storage/v1`;
+
 // ───────── respuesta ─────────
 export function send(res, code, data, type) {
   res.statusCode = code;

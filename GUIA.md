@@ -1,4 +1,25 @@
-# Life OS · Guía de instalación
+# Life OS · Guía
+
+## Cómo funciona (versión 2)
+
+- **Empieza en blanco.** El asistente *Preparar 2027* (en Hoy o Ajustes) te pide tus facciones, qué módulos quieres, tu horario, tus objetivos, hábitos, rutinas y dieta. Nada viene puesto.
+- **Pausa hasta la fecha de inicio** (por defecto, domingo 3 de enero de 2027): sin plan, sin avisos y sin bloqueos.
+- **Cada domingo, a la hora que elijas, planificas la semana**: balance de la anterior, exámenes y entregas, cómo de cargado está cada día (libre, normal o lleno, más planes fijos y noches fuera), foco y qué aparcar. La app propone la semana y tú la apruebas. Sin semana aprobada no hay avisos; si no la planificas, el móvil se bloquea el domingo desde las 21:00 y entre semana desde las 12:00.
+- **Modo examen**: 2 días antes de un examen (configurable) el estudio manda y se recortan entreno, proyectos y aptitud.
+- **Salud**: rutinas propias con registro de series y pesos, mejores marcas e historial (más los entrenos de Whoop). Nutrición con foto de cada comida, dieta con horarios, proteína y agua.
+- **Diseño**: claro, oscuro o automático, color de acento y qué tarjetas salen en Hoy y en qué orden (Ajustes → Apariencia).
+
+### Opcional: estimar calorías desde la foto (IA)
+
+1. Crea una clave en **console.anthropic.com** → *API Keys* (pago por uso, independiente de cualquier suscripción). Pon un límite de gasto bajo en *Billing*.
+2. En Vercel → *Environment Variables* añade `ANTHROPIC_API_KEY` con esa clave → **Redeploy**.
+3. Al hacer la foto de una comida, la app propondrá calorías y macros. Puedes corregirlas antes de guardar. También puede leer la foto de tu dieta y crear las comidas con sus horas.
+
+Las fotos se guardan en tu Supabase, en un almacenamiento privado que se crea solo la primera vez.
+
+---
+
+# Instalación
 
 Tiempo: unos 30–40 minutos, una sola vez. Los pasos 1 a 4 se hacen **desde el ordenador** (una vez). En el iPhone solo haces el 5 (instalarla), el 6 (bloqueo) y el 9 (Siri). Después no vuelves a tocar el ordenador.
 Todo queda en **cuentas tuyas** (GitHub, Supabase y Vercel, gratis para uso personal). Nada depende de Anthropic.

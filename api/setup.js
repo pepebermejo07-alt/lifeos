@@ -21,6 +21,7 @@ export default async function handler(req, res) {
    <li>${ok(vapid)} VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY (notificaciones)</li>
    <li>${ok(env.CRON_SECRET)} CRON_SECRET</li>
    <li>${ok(env.WHOOP_CLIENT_ID && env.WHOOP_CLIENT_SECRET)} WHOOP_CLIENT_ID y WHOOP_CLIENT_SECRET <span class="m">(opcional)</span></li>
+   <li>${ok(env.ANTHROPIC_API_KEY)} ANTHROPIC_API_KEY <span class="m">(opcional: estimar comidas desde la foto)</span></li>
   </ul>
   ${gen ? `<h2>Claves nuevas para copiar en Vercel</h2><p class="m">Generadas ahora mismo solo para ti. Cópialas en Vercel → Settings → Environment Variables y vuelve a desplegar.</p>
    <pre>VAPID_PUBLIC_KEY=${gen.publicKey}\nVAPID_PRIVATE_KEY=${gen.privateKey}${env.CRON_SECRET ? '' : `\nCRON_SECRET=${secret}`}</pre>` : ''}

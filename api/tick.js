@@ -17,7 +17,7 @@ export default async function handler(req, res) {
 }
 
 export async function tickUser(u, at = new Date()) {
-  const st = u.state; if (!st?.profile) return { id: u.id.slice(0, 6), skip: true };
+  const st = u.state; if (!st?.profile || st.version !== 2) return { id: u.id.slice(0, 6), skip: true };
   let whoop = u.whoop;
   if (u.whoop_tokens && process.env.WHOOP_CLIENT_ID && (!whoop?.updatedAt || Date.now() - whoop.updatedAt > 55 * 60000)) {
     try { whoop = await whoopSync(u); } catch { /* se reintenta en la próxima hora */ }
