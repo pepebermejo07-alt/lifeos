@@ -407,7 +407,12 @@ export function currentBlock(plan, min) {
 function excused(state, key, nowISO) {
   return (state.excuses || []).some(e => e.key === key && (!e.until || e.until > nowISO));
 }
+// Hasta la fecha de inicio la app está en pausa: sin plan, sin avisos y sin bloqueo.
+export const startDate = (state) => state.settings?.startDate || (state.edition === 2027 ? '2027-01-03' : null);
+export const isActive = (state, date) => { const s = startDate(state); return !s || date >= s; };
+
 export function lockStatus(state, now, ctx = {}) {
+  if (!isActive(state, now.date)) return { locked: false, reasons: [] };
   const L = state.settings?.lock || {}; if (L.enabled === false || (L.from && now.date < L.from)) return { locked: false, reasons: [] };
   const reasons = []; const { date, min } = now; const dow = isoDow(date);
   const nowISO = isoOf(date, min);
@@ -502,6 +507,7 @@ export function coach(state, kind, b, key) {
 }
 
 export function notificationsFor(state, plan, ctx = {}) {
+  if (!isActive(state, plan.date)) return [];
   const N = state.settings?.notify || {}; const intensity = N.intensity || 'constante';
   const after = N.reminderAfter ?? 15, repeat = N.repeatAfter ?? 45;
   const out = []; const d = plan.date; const P = state.profile;

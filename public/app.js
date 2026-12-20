@@ -124,6 +124,7 @@ function header(eyebrow, title) {
 
 function viewHoy() {
   const n = now(); const d = viewDate || n.date; const isToday = d === n.date;
+  if (!E.isActive(S, d)) { const sd = E.startDate(S); return header(E.prettyDate(n.date), 'En pausa') + `<div class="glass card"><div style="font-size:17px;font-weight:500;margin-bottom:6px">Life OS empieza el ${E.prettyDate(sd)}</div><div class="sub">Hasta entonces no hay plan, ni avisos, ni bloqueos. Ese día te preguntaré cómo se presenta la semana y montaremos el plan contigo.</div></div>`; }
   const p = plan(d); const prog = E.dayProgress(p);
   const lock = isToday ? E.lockStatus(S, n, { ...ctx(), plan: p }) : { locked: false, reasons: [] };
   let h = header(E.prettyDate(d), isToday ? `${greet(n.min % 1440)}${first() ? ', ' + first() : ''}` : (d > n.date ? 'Plan' : 'Registro'));
