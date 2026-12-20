@@ -1,0 +1,135 @@
+# Life OS · Guía de instalación
+
+Tiempo: unos 30–40 minutos, una sola vez. Los pasos 1 a 4 se hacen **desde el ordenador** (una vez). En el iPhone solo haces el 5 (instalarla), el 6 (bloqueo) y el 9 (Siri). Después no vuelves a tocar el ordenador.
+Todo queda en **cuentas tuyas** (GitHub, Supabase y Vercel, gratis para uso personal). Nada depende de Anthropic.
+
+---
+
+## 1. Subir el código a GitHub (5 min)
+
+1. Crea una cuenta en **github.com** (o entra con la tuya).
+2. Arriba a la derecha: **+ → New repository**. Nombre: `lifeos`. Marca **Private**. Pulsa **Create repository**.
+3. En la página que aparece, pulsa **uploading an existing file**.
+4. Descomprime el zip y **arrastra todo el contenido de la carpeta `lifeos`** (las carpetas `api`, `public`, `supabase` y los archivos sueltos). No arrastres la carpeta entera, sino lo que hay dentro.
+5. Pulsa **Commit changes**.
+
+## 2. Crear la base de datos en Supabase (5 min)
+
+1. Crea una cuenta en **supabase.com** → **New project**. Nombre: `lifeos`. Región: **West EU (Ireland)** o **Central EU (Frankfurt)**. Inventa una contraseña de base de datos y guárdala.
+2. Cuando termine de crearse, abre **SQL Editor** (menú izquierdo) → **New query**.
+3. Abre el archivo `supabase/schema.sql`, copia todo, pégalo y pulsa **Run**. Debe decir *Success*.
+4. Ve a **Project Settings → API** (o **Data API** / **API Keys**) y apunta:
+   - **Project URL** (algo como `https://abcd.supabase.co`)
+   - La clave **service_role** (secreta: no la compartas con nadie)
+
+## 3. Publicar la app en Vercel (5 min)
+
+1. Crea una cuenta en **vercel.com** con **Continue with GitHub**.
+2. **Add New… → Project** → elige `lifeos` → **Import**.
+3. Despliega **Environment Variables** y añade:
+   | Nombre | Valor |
+   |---|---|
+   | `SUPABASE_URL` | la Project URL de Supabase |
+   | `SUPABASE_SERVICE_ROLE_KEY` | la clave service_role |
+4. Pulsa **Deploy**. Al acabar tendrás una dirección tipo `https://lifeos-tunombre.vercel.app`. Esa es tu app.
+
+## 4. Activar notificaciones y el reloj de cada minuto (5 min)
+
+1. Abre `https://TU-APP.vercel.app/api/setup`. Verás una lista de comprobación y **tres claves nuevas**: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `CRON_SECRET`.
+2. En Vercel: **Settings → Environment Variables**, añade esas tres tal cual.
+3. **Deployments** → en el último, menú **⋯ → Redeploy**.
+4. Abre `https://TU-APP.vercel.app/api/setup?key=TU_CRON_SECRET` (con tu CRON_SECRET). Abajo aparece una línea que empieza por `select cron.schedule(...)`.
+5. Cópiala, ve a Supabase → **SQL Editor** → pégala → **Run**.
+   Desde ese momento, cada minuto el servidor revisa tu día y te avisa de lo que toca.
+
+## 5. Instalarla en el iPhone (3 min)
+
+1. En el iPhone, abre **Safari** (tiene que ser Safari) y entra en `https://TU-APP.vercel.app`.
+2. **Compartir → Añadir a pantalla de inicio**.
+3. Ábrela **desde el icono** (no desde Safari) y pulsa **Soy Pepe · cargar mi configuración**.
+4. **Ajustes → Avisos en este iPhone → Activar** y acepta el permiso. Te llegará un aviso de bienvenida.
+
+> Las notificaciones de iPhone solo funcionan con la app abierta desde el icono de la pantalla de inicio.
+
+## 6. El bloqueo con Atajos (5 min)
+
+La app te da las dos URL exactas en **Ajustes → Atajos de iOS**. En el iPhone:
+
+1. App **Atajos → Automatización → + → App**.
+2. Elige las apps que quieres bloquear (Instagram, TikTok, X, YouTube… o todas menos Teléfono, Mensajes, Mapas y la propia Life OS).
+3. Marca **Se abre** y **Ejecutar inmediatamente** (sin preguntar). Siguiente.
+4. Acción **Obtener contenido de URL** → pega la *URL de comprobación* (acaba en `&app=`; añade el nombre de la app, p. ej. `Instagram`).
+5. Acción **Si** → *Contenido de URL* **contiene** `LOCKED`.
+6. Dentro del *Si*: acción **Abrir URL** → pega la *URL de desbloqueo*.
+7. Guarda.
+
+Cuando estés bloqueado, al abrir esas apps saltará la pantalla de bloqueo con los motivos. Para salir: hazlo (botón *Ya lo he hecho* o *Hito cumplido*) o **justifícalo** con una excusa de al menos 20 caracteres. Las excusas quedan registradas y aparecen en el balance del domingo.
+
+**Qué bloquea** (todo se cambia en Ajustes → Bloqueo):
+- Un bloque **crítico** sin marcar 30 min después de terminar (despertar, entreno, Duolingo, estudio de examen, voluntariado, cierre del día).
+- Un hito marcado como **«Bloquea»** que se pasa de fecha (en Mi 2027 → Próximos hitos; de inicio ninguno bloquea).
+- El **balance del domingo** sin hacer a partir de las 21:00.
+- Una semana por debajo del **60 %** a partir del jueves.
+- Más de **40 aperturas** al día de las apps vigiladas. Si vigilas todas las apps, sube este número.
+- El bloqueo empieza el **7 de enero**. Antes es un ensayo: avisos sí, bloqueo no.
+
+## 7. Whoop (opcional, 10 min)
+
+1. Entra en **developer.whoop.com** con tu cuenta de Whoop → **Create App** (o *Create Team* si te lo pide primero).
+2. **Redirect URL**: `https://TU-APP.vercel.app/api/whoop/callback` (también aparece en `/api/setup`).
+3. Marca todos los permisos de lectura (recovery, cycles, sleep, workout, profile, body measurement) y *offline*.
+4. Copia **Client ID** y **Client Secret** → Vercel → variables `WHOOP_CLIENT_ID` y `WHOOP_CLIENT_SECRET` → **Redeploy**.
+5. En la app: **Ajustes → Whoop → Conectar**.
+
+Con Whoop conectado:
+- Los entrenos de Whoop (y los de Strava, si Strava está sincronizado con Whoop) se registran solos: marcan el entreno del plan o cuentan como extra, y aparecen en Semana.
+- Si la recuperación sale **roja**, el entreno pasa a suave y duermes 15 min más.
+- Si te dormiste después de las 3:00, el día entra en **modo post-fiesta** automáticamente.
+
+## 8. Calendario de la universidad (opcional)
+
+Si Comillas, Google Calendar o Apple Calendar te dan un enlace `.ics` o `webcal://`, pégalo en **Ajustes → Calendario** y pulsa **Importar**. Los eventos que digan «examen» o «parcial» se convierten en exámenes con plan de estudio automático. Si no, añádelos con el **+** o en el cierre del día: «examen macro 12 mayo a las 10:00».
+
+---
+
+## 9. Siri, CarPlay, Apple Watch y botón (10 min)
+
+CarPlay no admite apps web, pero **Siri sí funciona dentro de CarPlay**. En **Ajustes → Siri, CarPlay y pantalla de inicio** tienes las URL y los pasos para crear tres atajos en la app Atajos:
+
+- **«Oye Siri, qué me toca»**: te dice qué toca ahora y después, cómo vas, los críticos pendientes, si estás bloqueado y si tienes un examen en menos de 7 días.
+- **«Oye Siri, hecho en Life OS»**: marca el bloque en curso (o el último que acabó).
+- **«Oye Siri, apunta en Life OS»**: te pregunta «¿Qué apunto?» y dices «examen de conta el 15 de marzo a las 9».
+
+Los mismos atajos funcionan en el Apple Watch. Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → **Editar → Añadir widget → Atajos**.
+
+## Uso diario en 30 segundos
+
+- **Hoy**: qué toca ahora, con cuenta atrás. Marca con el círculo o con *Hecho*.
+- **+**: apunta exámenes, entregas, avances de proyecto («novela 800 palabras») u objetivos («objetivo: …»).
+- **Salgo esta noche**: mañana se monta en modo post-fiesta.
+- **Modos**: Normal, Vacaciones, Fin de semana, Post-fiesta, Viaje, Descanso. Toca uno para forzarlo ese día.
+- **Cierre del día** (aviso cada noche): marca lo pendiente, haz las comprobaciones y apunta lo nuevo de la uni.
+- **Domingo 21:00**: balance semanal. Si no lo haces, se bloquea el móvil.
+- **Para ti**: recomendaciones que puedes aceptar con un toque (subir km, compensar gym, nueva aptitud del mes, nuevos objetivos).
+
+## Para que otra persona tenga el suyo
+
+Pásale tu enlace. Al abrirlo elige **Crear el mío desde cero**: cada persona recibe un ID propio y sus datos van separados. Para algo totalmente independiente, que repita esta guía con sus propias cuentas.
+
+## Seguridad y copia
+
+- Tu **ID** (Ajustes → Datos) es la llave de tus datos: no lo compartas.
+- **Exportar** guarda una copia JSON completa. Hazlo de vez en cuando.
+- Si el servidor falla, el bloqueo responde siempre «OK»: nunca te quedas sin móvil por un error.
+
+## De Life OS 27 a Life OS 28 (y siguientes)
+
+No hay que instalar nada nuevo. Es la misma app, con la misma dirección, el mismo icono y los mismos datos.
+- **Cambiar de año:** en diciembre, ve a **Ajustes → Datos → Nueva edición**. Life OS 27 se guarda con sus resultados en *Mi 2028 → Ediciones anteriores*. Mantienes historial, proyectos, ambiciones, hábitos, entreno y finanzas. Si quieres, repite tus objetivos a cero.
+- **Mejoras y funciones nuevas:** se suben al mismo repositorio de GitHub. Vercel las publica solas y tus datos siguen en Supabase.
+
+## Cambiar cosas más adelante
+
+- **Horario del 2º cuatrimestre**: ya cargado. Para el siguiente, edita `public/presets.js` o pídemelo.
+- **Clases particulares**: Ajustes → Horario → Añadir bloque.
+- Para actualizar la app, sube los archivos nuevos al mismo repositorio de GitHub y Vercel la vuelve a publicar sola.
