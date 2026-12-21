@@ -1,8 +1,7 @@
 # Life OS
 
-Tu día minuto a minuto: 5 facciones, avisos constantes, bloqueo con Atajos, Whoop y plan de estudio automático.
+Tu día minuto a minuto: facciones y módulos propios, planificación de la semana cada domingo, modo examen, avisos y bloqueo con Atajos, Whoop, entreno con historial, nutrición con fotos, evolución con gráficas, Wrapped y coach con IA.
 
-- **Instalación:** lee `GUIA.md`.
+- **Instalación y uso:** `GUIA.md`
 - **Probar en local:** `npm install && npm run dev` → http://localhost:3000
-- `public/` app (PWA) · `public/engine.js` motor del día · `public/presets.js` tu configuración · `api/` servidor (Vercel) · `supabase/schema.sql` base de datos
-
+- `public/` app (PWA) · `public/engine.js` motor del día · `api/` servidor (Vercel) · `supabase/schema.sql` base de datos
