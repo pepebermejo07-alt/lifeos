@@ -153,8 +153,14 @@ export async function whoopSync(user) {
   const get = async (p) => { const r = await fetch(W_API + p, { headers: { Authorization: `Bearer ${t.access_token}` } }); if (!r.ok) throw new Error(`Whoop ${p} ${r.status}`); return r.json(); };
   const tz = user.state?.profile?.tz || 'Europe/Madrid';
   const loc = (iso) => E.localNow(tz, new Date(iso));
-  const [rec, sl, cy, wo] = await Promise.all([get('/recovery?limit=1'), get('/activity/sleep?limit=5'), get('/cycle?limit=1'), get('/activity/workout?limit=10')]);
-  const whoop = { updatedAt: Date.now() };
+  const [rec, sl, cy, wo] = await Promise.all([get('/recovery?limit=10'), get('/activity/sleep?limit=10'), get('/cycle?limit=10'), get('/activity/workout?limit=10')]);
+  const whoop = { updatedAt: Date.now(), history: { ...(user.whoop?.history || {}) } };
+  // historial diario (para gráficas y Wrapped)
+  const H = whoop.history; const sleepById = {};
+  for (const x of sl.records || []) { if (x.nap || x.score_state !== 'SCORED') continue; const d = loc(x.end).date; const st = x.score?.stage_summary || {}; const hrs = Math.round(((st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0)) / 36e5 * 10) / 10; H[d] = { ...(H[d] || {}), sleepHours: hrs, sleepPerf: Math.round(x.score?.sleep_performance_percentage ?? 0) }; sleepById[x.id] = d; }
+  for (const x of rec.records || []) if (x.score) { const d = sleepById[x.sleep_id] || loc(x.created_at).date; H[d] = { ...(H[d] || {}), recovery: Math.round(x.score.recovery_score), hrv: Math.round(x.score.hrv_rmssd_milli) }; }
+  for (const x of cy.records || []) if (x.score) { const d = loc(x.start).date; H[d] = { ...(H[d] || {}), strain: Math.round(x.score.strain * 10) / 10 }; }
+  for (const k of Object.keys(H).sort().slice(0, -400)) delete H[k];
   const sleep = (sl.records || []).find(s => !s.nap && s.score_state === 'SCORED');
   if (sleep) {
     const e = loc(sleep.end), s = loc(sleep.start); const st = sleep.score?.stage_summary || {};
