@@ -2,7 +2,7 @@
 // Usa TU clave de Anthropic (ANTHROPIC_API_KEY en Vercel), de pago por uso e independiente de cualquier suscripción.
 import { send, body, ID_RE, storage, BUCKET } from './_lib.js';
 
-export const config = { maxDuration: 30 };
+
 const PROMPTS = {
   meal: 'Eres nutricionista. Estima lo que hay en esta foto de comida (raciones visibles). Responde SOLO con JSON, sin texto extra: {"name":"descripción breve en español","kcal":entero,"protein":entero_gramos,"carbs":entero_gramos,"fat":entero_gramos,"notes":"máx. 8 palabras sobre la incertidumbre"}',
   diet: 'Esta imagen es una dieta o plan de comidas. Extrae cada comida en orden. Responde SOLO con JSON: {"meals":[{"name":"Desayuno","time":"HH:MM o cadena vacía","plan":"qué incluye, breve"}]}',

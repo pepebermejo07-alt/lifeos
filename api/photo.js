@@ -2,7 +2,7 @@
 // GET ?u=ID&path=… → redirige a un enlace temporal firmado para verla
 import { send, body, query, redirect, ID_RE, hasDB, storage, storageBase, BUCKET } from './_lib.js';
 
-export const config = { api: { bodyParser: { sizeLimit: '6mb' } } };
+
 
 export default async function handler(req, res) {
   try {

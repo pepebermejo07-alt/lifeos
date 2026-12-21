@@ -7,9 +7,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/')) {
-    const file = path.join(root, u.pathname.replace(/\/$/, '') + '.js');
-    if (!fs.existsSync(file)) { res.statusCode = 404; return res.end('no'); }
+    let file = path.join(root, u.pathname.replace(/\/$/, '') + '.js');
     req.query = Object.fromEntries(u.searchParams);
+    if (!fs.existsSync(file)) { const parent = path.dirname(file) + '.js'; if (!fs.existsSync(parent)) { res.statusCode = 404; return res.end('no'); } req.query.action = path.basename(file, '.js'); file = parent; }
     const mod = await import(file + '?t=' + Date.now());
     return mod.default(req, res);
   }

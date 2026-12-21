@@ -5,6 +5,6 @@
   "type": "module",
   "description": "Life OS · tu día minuto a minuto",
   "scripts": { "dev": "node dev.mjs" },
-  "engines": { "node": ">=20" },
+  "engines": { "node": "22.x" },
   "dependencies": { "web-push": "^3.6.7" }
 }

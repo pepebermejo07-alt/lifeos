@@ -1,4 +1,10 @@
 {
+  "rewrites": [
+    { "source": "/api/whoop/:action", "destination": "/api/whoop?action=:action" }
+  ],
+  "functions": {
+    "api/food.js": { "maxDuration": 30 }
+  },
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] }
   ]
