@@ -482,6 +482,15 @@ export function lockStatus(s, now, ctx = {}) {
   const opens = ctx.opens ?? 0;
   if (L.opensLimit && opens > L.opensLimit && !excused(s, `opens:${date}`, nowISO))
     reasons.push({ key: `opens:${date}`, title: `${opens} aperturas hoy (límite ${L.opensLimit})`, excusable: true, temp: true });
+  const mins = ctx.usage?.minutes ?? 0;
+  if (L.usageLimit && mins > L.usageLimit && !excused(s, `usage:${date}`, nowISO))
+    reasons.push({ key: `usage:${date}`, title: `${mins} min de pantalla hoy (límite ${L.usageLimit})`, excusable: true, temp: true });
+  // modo foco: durante un bloque de estudio o crítico, las apps vigiladas se bloquean aunque vayas al día
+  if (L.focusLock && ctx.app && weekApproved(s, date)) {
+    const plan = ctx.plan || buildDay(s, date, ctx); const { cur } = currentBlock(plan, min);
+    if (cur && cur.checkable && !isDoneLike(cur.status) && (cur.kind === 'study' || (cur.critical && ['habit', 'project', 'aptitud', 'fixed'].includes(cur.kind))) && !excused(s, `focus:${date}:${cur.id}`, nowISO))
+      reasons.push({ key: `focus:${date}:${cur.id}`, title: `Ahora toca ${cur.title} (hasta las ${fmt(cur.end)})`, blockId: cur.id, excusable: true, temp: true, focus: true });
+  }
   return { locked: reasons.length > 0, reasons };
 }
 export function allMilestones(s) {
@@ -547,8 +556,8 @@ export function notificationsFor(s, plan, ctx = {}) {
     if (k === 'wake') out.push({ key: `${d}:wake`, at: b.start, title: `Buenos días${name ? ', ' + name : ''}`, body: `${coach(s, 'wake', b, d)} Hoy: ${MODES[plan.mode] || ''} · ${plan.blocks.filter(x => x.critical).length} críticos${plan.recovery ? ` · recuperación ${plan.recovery.score} %` : ''}.`, url: '#/brief' });
     else if (intensity !== 'clave' || b.critical) out.push({ key: `${d}:${b.id}:start@${b.start}`, at: b.start, title: b.title, body: coach(s, k, b, d + b.id), url: b.url || '#/hoy' });
     if (!b.checkable || isDoneLike(b.status) || b.status === 'skip') continue;
-    if (intensity === 'constante' || b.critical) out.push({ key: `${d}:${b.id}:miss@${b.end}`, at: b.end + after, title: 'Pendiente', body: coach(s, 'missed', b, d + b.id + 'm'), url: '#/hoy', pending: b.id });
-    if (b.critical && s.settings?.lock?.enabled !== false) out.push({ key: `${d}:${b.id}:final@${b.end}`, at: b.end + Math.min(repeat, (s.settings?.lock?.graceMin ?? 30) - 5), title: 'Último aviso', body: coach(s, 'final', b, d + b.id + 'f'), url: '#/hoy', pending: b.id });
+    if (intensity === 'constante' || b.critical) out.push({ key: `${d}:${b.id}:miss@${b.end}`, at: b.end + after, title: 'Pendiente', body: coach(s, 'missed', b, d + b.id + 'm') + ' Toca para justificar.', url: '#/justify', pending: b.id });
+    if (b.critical && s.settings?.lock?.enabled !== false) out.push({ key: `${d}:${b.id}:final@${b.end}`, at: b.end + Math.min(repeat, (s.settings?.lock?.graceMin ?? 30) - 5), title: 'Último aviso', body: coach(s, 'final', b, d + b.id + 'f'), url: '#/justify', pending: b.id });
   }
   for (const t of s.tasks || []) {
     if (t.done || !['examen', 'parcial'].includes(t.type)) continue;
@@ -891,4 +900,15 @@ export function mergeStates(remote, local) {
   for (const k of ['extraBlocks', 'overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   out.updatedAt = Math.max(remote.updatedAt || 0, local.updatedAt || 0);
   return out;
+}
+
+
+// Justificar (desde la app, Siri o una notificación): registra la excusa en todos los motivos de bloqueo actuales
+export function applyExcuse(s, n, text, reasons) {
+  const L = s.settings?.lock || {}; const at = isoOf(n.date, n.min); const until = isoOf(n.date, n.min + (L.excuseMinutes || 90));
+  s.excuses ??= []; let list = (reasons || []).filter(r => r.excusable);
+  if (!list.length) { const p = buildDay(s, n.date, {}); const miss = p.blocks.filter(b => b.critical && b.checkable && b.end <= n.min && !isDoneLike(b.status) && b.kind !== 'plan').sort((a, b) => b.end - a.end)[0]; if (miss) list = [{ key: `block:${n.date}:${miss.id}`, blockId: miss.id, title: miss.title }]; }
+  if (!list.length) return 'No hay nada que justificar ahora mismo.';
+  for (const r of list) { s.excuses.push({ key: r.key, text, at, until: r.temp ? until : null, via: 'voz' }); if (r.blockId && !r.focus) setBlock(s, n.date, r.blockId, 'excused', { excuse: text }); }
+  return `Justificado: ${list.map(r => r.title).join(', ')}. ${list.some(r => r.temp) ? `Desbloqueado ${L.excuseMinutes || 90} minutos.` : 'Desbloqueado.'} Lo verás en el balance del domingo.`;
 }

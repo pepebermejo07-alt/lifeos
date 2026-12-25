@@ -98,17 +98,21 @@ export const db = {
   },
   async cleanup() {
     if (!hasDB) return;
-    const week = new Date(Date.now() - 7 * 86400000).toISOString();
+    const week = new Date(Date.now() - 7 * 86400000).toISOString(); const month = new Date(Date.now() - 35 * 86400000).toISOString();
     await sb(`notif_log?sent_at=lt.${enc(week)}`, { method: 'DELETE' });
-    await sb(`app_opens?at=lt.${enc(week)}`, { method: 'DELETE' });
+    await sb(`app_opens?at=lt.${enc(month)}`, { method: 'DELETE' });
   },
   async addOpen(id, app, date) {
-    if (!hasDB) { const d = dl(); d.opens.push({ user_id: id, app, local_date: date }); return ds(d); }
+    if (!hasDB) { const d = dl(); d.opens.push({ user_id: id, app, local_date: date, at: new Date().toISOString() }); return ds(d); }
     await sb('app_opens', { method: 'POST', data: { user_id: id, app, local_date: date }, prefer: 'return=minimal' });
   },
+  async opensList(id, from, to = from) {
+    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date >= from && o.local_date <= to);
+    return sb(`app_opens?user_id=eq.${enc(id)}&local_date=gte.${enc(from)}&local_date=lte.${enc(to)}&select=app,at,local_date&order=at.asc&limit=5000`);
+  },
   async opensCount(id, date) {
-    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date === date).length;
-    return (await sb(`app_opens?user_id=eq.${enc(id)}&local_date=eq.${enc(date)}&select=id`)).length;
+    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date === date && !String(o.app).startsWith('close:')).length;
+    return (await sb(`app_opens?user_id=eq.${enc(id)}&local_date=eq.${enc(date)}&app=not.like.close:*&select=id`)).length;
   },
 };
 
@@ -181,4 +185,24 @@ export async function whoopSync(user) {
   whoop.workouts = (wo.records || []).map(w => ({ id: w.id, date: loc(w.start).date, startMin: loc(w.start).min, sport: w.sport_name || String(w.sport_id ?? ''), strain: w.score?.strain })).filter(w => w.date >= E.addDays(loc(new Date().toISOString()).date, -7));
   await db.saveWhoop(user.id, whoop, t);
   return whoop;
+}
+
+// ───────── tiempo de uso (a partir de las automatizaciones «Se abre» / «Se cierra» de Atajos) ─────────
+export function usageFrom(rows, nowMs = Date.now()) {
+  const days = {}; const open = {};
+  for (const r of rows) {
+    const d = r.local_date; days[d] ??= { opens: 0, minutes: 0, apps: {} };
+    const isClose = String(r.app).startsWith('close:'); const app = isClose ? String(r.app).slice(6) : String(r.app); const t = new Date(r.at).getTime();
+    const A = (days[d].apps[app] ??= { opens: 0, minutes: 0 });
+    if (!isClose) { days[d].opens++; A.opens++; open[app] = { t, d }; }
+    else if (open[app]) { const m = Math.min(60, (t - open[app].t) / 60000); if (m > 0) { A.minutes += m; days[d].minutes += m; } delete open[app]; }
+  }
+  for (const [app, o] of Object.entries(open)) { const m = Math.min(30, (nowMs - o.t) / 60000); if (m > 0 && m < 30) { days[o.d].apps[app].minutes += m; days[o.d].minutes += m; } }
+  for (const v of Object.values(days)) { v.minutes = Math.round(v.minutes); for (const a of Object.values(v.apps)) a.minutes = Math.round(a.minutes); }
+  return days;
+}
+export async function usageFor(id, date, back = 0) {
+  const from = back ? E.addDays(date, -back) : date;
+  const rows = await db.opensList(id, from, date); const days = usageFrom(rows);
+  return { today: days[date] || { opens: 0, minutes: 0, apps: {} }, days };
 }

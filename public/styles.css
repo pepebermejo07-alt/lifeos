@@ -333,3 +333,13 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--labe
 .notes { padding: 14px 18px; } .notes summary { list-style: none; display: flex; align-items: center; cursor: pointer; } .notes summary::-webkit-details-marker { display: none; } .notes[open] summary .right { transform: rotate(90deg); } .notes .note { padding: 8px 0 0; }
 
 .comprow { padding: 12px 0; } .comprow + .comprow { border-top: .5px solid var(--sep); }
+
+.howto { margin: 10px 0 4px; padding-left: 0; list-style: none; counter-reset: st; }
+.howto li { counter-increment: st; position: relative; padding: 6px 0 6px 34px; font-size: 15px; line-height: 1.45; font-family: var(--text); color: var(--label2); }
+.howto li b { color: var(--label); }
+.howto li::before { content: counter(st); position: absolute; left: 0; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--fill3); color: var(--label); font-size: 12px; font-weight: 700; display: grid; place-items: center; font-family: var(--font); }
+.voicebox { position: relative; margin-top: 16px; }
+.voicebox textarea { min-height: 150px; padding-bottom: 64px; font-size: 18px; }
+.micbtn { position: absolute; right: 12px; bottom: 12px; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }
+.micbtn.rec { background: var(--red); animation: breathe 1.2s infinite; }
+.recdot { width: 16px; height: 16px; border-radius: 4px; background: #fff; }

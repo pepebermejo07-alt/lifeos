@@ -1,5 +1,5 @@
 // Se llama cada minuto (pg_cron de Supabase). Envía los avisos que tocan y avisa de bloqueos.
-import { db, send, query, sendPush, pushReady, whoopSync } from './_lib.js';
+import { db, send, query, sendPush, pushReady, whoopSync, usageFor } from './_lib.js';
 import * as E from '../public/engine.js';
 
 export default async function handler(req, res) {
@@ -25,13 +25,16 @@ export async function tickUser(u, at = new Date()) {
   if (whoop && E.applyWhoopWorkouts(st, whoop)) { st.updatedAt = Date.now(); await db.saveState(u.id, st); }
   E.setWhoop(whoop);
   const ln = E.logicalNow(E.localNow(st.profile.tz || 'Europe/Madrid', at));
-  const opens = await db.opensCount(u.id, ln.date);
-  const ctx = { whoop, opens };
+  const usage = (await usageFor(u.id, ln.date)).today;
+  const opens = usage.opens;
+  const ctx = { whoop, opens, usage };
   const plan = E.buildDay(st, ln.date, ctx);
   const due = E.notificationsFor(st, plan, ctx).filter(n => n.at <= ln.min && n.at > ln.min - 10)
     .filter(n => !(n.pending && E.isDoneLike(plan.blocks.find(b => b.id === n.pending)?.status)));
   const lock = E.lockStatus(st, ln, { ...ctx, plan });
-  for (const r of lock.reasons) due.push({ key: `lock:${r.key}`, title: 'Móvil bloqueado', body: `${r.title}. Hazlo o justifícalo para desbloquear.`, url: `/?u=${u.id}#/lock` });
+  for (const r of lock.reasons) due.push({ key: `lock:${r.key}`, title: 'Móvil bloqueado', body: `${r.title}. Hazlo o justifícalo para desbloquear.`, url: `/?u=${u.id}#/justify` });
+  const UL = st.settings?.lock?.usageLimit;
+  if (UL && usage.minutes >= UL * .8 && usage.minutes < UL) due.push({ key: `usage80:${ln.date}`, title: `Llevas ${usage.minutes} min de pantalla`, body: `Te quedan ${UL - usage.minutes} min antes del bloqueo.`, url: '#/hoy' });
   if (!due.length) return { id: u.id.slice(0, 6), sent: 0, locked: lock.locked };
   const already = await db.sentKeys(u.id, due.map(n => n.key));
   const todo = due.filter(n => !already.has(n.key));

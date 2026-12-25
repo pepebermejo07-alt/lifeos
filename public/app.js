@@ -43,7 +43,7 @@ const tomb = (id) => { S.deleted ??= {}; S.deleted[id] = Date.now(); };
 async function pullState() {
   try {
     const r = await api('state?u=' + UID);
-    SERVER = { ...SERVER, whoop: r.whoop, opensToday: r.opensToday || 0, online: true, ai: !!r.ai }; E.setWhoop(r.whoop);
+    SERVER = { ...SERVER, whoop: r.whoop, opensToday: r.opensToday || 0, usage: r.usage || null, online: true, ai: !!r.ai }; E.setWhoop(r.whoop);
     if (r.state && S && (r.state.updatedAt || 0) > (S.updatedAt || 0)) { S = (S.updatedAt || 0) > (serverVer || 0) ? E.mergeStates(r.state, S) : r.state; setVer(r.state.updatedAt); localStorage.setItem(LS, JSON.stringify(S)); if (S !== r.state) pushState(); }
     else if (r.state && !S) { S = r.state; setVer(r.state.updatedAt); localStorage.setItem(LS, JSON.stringify(S)); }
     else if (S && (!r.state || (S.updatedAt || 0) > (r.state.updatedAt || 0))) { if (r.state) setVer(r.state.updatedAt); pushState(); }
@@ -68,7 +68,7 @@ function realNow() {
   return E.localNow(S?.profile?.tz || 'Europe/Madrid');
 }
 const now = () => E.logicalNow(realNow());
-const ctx = () => ({ whoop: SERVER.whoop, opens: SERVER.opensToday, nowMin: now().min });
+const ctx = () => ({ whoop: SERVER.whoop, opens: SERVER.opensToday, usage: SERVER.usage?.today, nowMin: now().min });
 const plan = (d) => E.buildDay(S, d, ctx());
 
 // ───────── apariencia ─────────
@@ -488,13 +488,29 @@ function viewAjustes() {
   if (E.mod(S, 'finance')) h += `<div class="section">Finanzas</div><div class="list">${li('', '', 'Objetivo de ahorro (€)', bind('finance.cushionTarget', 'number'), '')}${li('', '', 'Aportación semanal (€)', bind('finance.weeklyAmount', 'number'), '')}${li('', '', 'Nota (dónde)', bind('finance.weeklyNote'), '')}</div>`;
   h += `<div class="section">Avisos</div><div class="list">${li(I.bell, '#FF3B30', 'Notificaciones en este iPhone', `<button class="btn sm tint" data-a="push">Activar</button>`)}
     <div class="li"><div class="grow"><div class="seg">${['constante', 'moderada', 'clave'].map(k => `<button class="${S.settings.notify.intensity === k ? 'on' : ''}" data-a="intensity" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div></div></div>`;
-  h += `<div class="section">Bloqueo</div><div class="list">${li(I.lock, '#FF3B30', 'Activado', bind('settings.lock.enabled', 'checkbox'))}${li('', '', 'Si fallo un bloque crítico', bind('settings.lock.weekdayCritical', 'checkbox'), '')}${li('', '', 'Si vence un hito que bloquea', bind('settings.lock.milestones', 'checkbox'), '')}${li('', '', 'Margen tras el bloque (min)', bind('settings.lock.graceMin', 'number'), '')}${li('', '', 'Mínimo semanal (%)', bind('settings.lock.weeklyMin', 'number'), '')}${li('', '', 'Aperturas al día', bind('settings.lock.opensLimit', 'number'), '')}${li('', '', 'Domingo sin planificar, desde', bind('settings.lock.sundayAt', 'time'), '')}${li('', '', 'Una excusa desbloquea (min)', bind('settings.lock.excuseMinutes', 'number'), '')}</div>`;
+  h += `<div class="section">Bloqueo</div><div class="list">${li(I.lock, '#FF3B30', 'Activado', bind('settings.lock.enabled', 'checkbox'))}${li('', '', 'Si fallo un bloque crítico', bind('settings.lock.weekdayCritical', 'checkbox'), '')}${li('', '', 'Si vence un hito que bloquea', bind('settings.lock.milestones', 'checkbox'), '')}${li('', '', 'Margen tras el bloque (min)', bind('settings.lock.graceMin', 'number'), '')}${li('', '', 'Mínimo semanal (%)', bind('settings.lock.weeklyMin', 'number'), '')}${li('', '', 'Aperturas al día', bind('settings.lock.opensLimit', 'number'), '')}${li('', '', 'Minutos de pantalla al día (0 = sin límite)', bind('settings.lock.usageLimit', 'number'), '')}${li('', '', 'Modo foco: bloquear redes durante estudio y bloques críticos', bind('settings.lock.focusLock', 'checkbox'), '')}${li('', '', 'Domingo sin planificar, desde', bind('settings.lock.sundayAt', 'time'), '')}${li('', '', 'Una excusa desbloquea (min)', bind('settings.lock.excuseMinutes', 'number'), '')}</div>`;
   const lockUrl = `${base}/api/lock?u=${UID}&app=`; const vu = `${base}/api/voice?u=${UID}&cmd=`;
   const copyRow = (label, v) => `<label class="lab">${label}</label><div class="row"><input class="field" readonly value="${esc(v)}"><button class="btn sm" data-a="copy" data-v="${esc(v)}">Copiar</button></div>`;
-  h += `<div class="section">Atajos, Siri y CarPlay</div><div class="card"><div class="sub">Bloqueo: Atajos → Automatización → App → «Se abre» → <b>Obtener contenido de URL</b> (comprobación) → <b>Si</b> contiene <code>LOCKED</code> → <b>Abrir URL</b> (desbloqueo).</div>
-    ${copyRow('Comprobación', lockUrl + 'Instagram')}${copyRow('Desbloqueo', `${base}/?u=${UID}#/lock`)}
-    <div class="sub" style="margin-top:16px">Siri (funciona en CarPlay y Apple Watch): crea atajos con <b>Obtener contenido de URL</b> + <b>Mostrar resultado</b>. Para apuntar, antes <b>Solicitar entrada</b> y <b>Codificar URL</b>.</div>
-    ${copyRow('«Qué me toca»', vu + 'now')}${copyRow('«Hecho en Life OS»', vu + 'done')}${copyRow('«Apunta en Life OS» (añade el texto al final)', vu + 'add&text=')}</div>`;
+  const step = (n, t) => `<li><b>${n}</b> ${t}</li>`;
+  h += `<div class="section">Atajos de iPhone <button class="btn sm tint" data-a="test-lock">Probar</button></div>
+    <div class="card"><div class="wh">${svgS(I.lock, 14)}<span>1 · Bloqueo al abrir apps</span></div><ol class="howto">
+      ${step('Atajos → Automatización → +', '→ <b>App</b>. Elige las apps (Instagram, TikTok, X, YouTube…). Marca <b>Se abre</b> y <b>Ejecutar inmediatamente</b>.')}
+      ${step('Obtener contenido de URL', 'con la URL de abajo. Al final pon el nombre de la app (ej. <code>Instagram</code>).')}
+      ${step('Si', '<i>Contenido de URL</i> <b>contiene</b> <code>LOCKED</code>:')}
+      ${step('→ Mostrar notificación', 'con <i>Contenido de URL</i> (verás el motivo) y después <b>Abrir URL</b> con la de desbloqueo.')}</ol>
+      ${copyRow('URL de comprobación', lockUrl + 'Instagram')}${copyRow('URL de desbloqueo', `${base}/?u=${UID}#/lock`)}</div>
+    <div class="card"><div class="wh">${svgS(I.today, 14)}<span>2 · Tiempo de uso</span></div><div class="sub" style="margin-top:6px">iOS no deja leer el Tiempo de uso, pero sí avisar al cerrar una app. Con la apertura y el cierre calculo los minutos.</div><ol class="howto">
+      ${step('Nueva automatización → App', 'con las mismas apps. Marca solo <b>Se cierra</b> y <b>Ejecutar inmediatamente</b>.')}
+      ${step('Obtener contenido de URL', 'con esta URL y el nombre de la app al final. Nada más.')}</ol>${copyRow('URL de cierre', `${base}/api/lock?u=${UID}&ev=close&app=Instagram`)}
+      <div class="tiny" style="margin-top:8px">Pon el límite diario en Bloqueo → Minutos de pantalla al día.</div></div>
+    <div class="card"><div class="wh">${svgS(I.mic, 14)}<span>3 · Siri (también en CarPlay y el Watch)</span></div><div class="sub" style="margin-top:6px">Crea un atajo por frase. El nombre del atajo es lo que le dices a Siri.</div>
+      <div class="list" style="margin-top:12px">
+      <div class="li"><div class="grow"><b>«Justifica en Life OS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL (esta URL + el texto) → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}excuse&text=">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Qué me toca»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}now">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Hecho en Life OS»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}done">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Apunta en Life OS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}add&text=">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Cuánto móvil llevo»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}usage">Copiar</button></div></div>
+      <div class="tiny" style="margin-top:10px">Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → Editar → Añadir widget → Atajos.</div></div>`;
   h += `<div class="section">Conexiones</div><div class="list">${li(I.heart, '#30D158', `Whoop<div class="sub">${SERVER.whoop ? 'Conectado' : 'Recuperación, sueño y entrenos'}</div>`, `<a class="btn sm" href="/api/whoop/login?u=${UID}">${SERVER.whoop ? 'Reconectar' : 'Conectar'}</a>`)}
     ${li(I.cal, '#FF3B30', 'Calendario (.ics)', bind('calendar.icsUrl', 'url', 'placeholder="webcal://…"'))}<div class="li"><div class="grow sub">${(S.calendar?.events || []).length} eventos importados</div><button class="btn sm" data-a="ics">Importar</button></div>
     ${li(I.spark, '#BF5AF2', `IA para fotos de comida<div class="sub">${SERVER.ai ? 'Activada' : 'Añade ANTHROPIC_API_KEY en Vercel y vuelve a publicar'}</div>`, '')}</div>`;
@@ -571,6 +587,7 @@ function viewLock() {
     if (r.excusable) h += `<button class="btn sm" data-a="excuse" data-k="${esc(r.key)}" data-temp="${r.temp ? 1 : 0}" data-ms="${r.msId || ''}" data-block="${r.blockId || ''}">Justificar</button>`;
     h += `</div></div>`;
   }
+  if (st.locked) h += `<button class="btn tint block" style="margin-top:6px" data-go="justify">${svgS(I.mic, 18)} Justificar hablando</button>`;
   return h + `<div class="tiny center" style="margin-top:auto;padding-top:20px">Las excusas quedan registradas y aparecen en el balance del domingo.</div></div>`;
 }
 function viewClose() {
@@ -687,6 +704,8 @@ function viewEvolucion() {
       h += `<div class="card"><div style="font-weight:600;margin-bottom:8px">${esc(ex)} <span class="sub">· kg máximo</span></div>${lineChart(pts, { unit: ' kg', c: fc(E.mod(S, 'training')?.faction), aria: ex })}</div>`; } }
   if (E.mod(S, 'nutrition')) { const pd = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); const nl = S.nutrition.log?.[d]; pd.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: nl?.length ? nl.reduce((t, x) => t + (Number(x.protein) || 0), 0) : null }); }
     if (pd.some(x => x.v != null)) h += `<div class="section">Proteína <small>14 días</small></div><div class="card">${barChart(pd, { unit: ' g', labels: true, target: S.nutrition.targets?.protein || null, c: 'var(--green)', aria: 'Proteína diaria' })}</div>`; }
+  const ud = SERVER.usage?.days || {}; if (Object.keys(ud).length) { const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: ud[d]?.minutes ?? null }); }
+    h += `<div class="section">Tiempo de pantalla <small>14 días</small></div><div class="card">${barChart(pts, { unit: ' min', labels: true, target: S.settings.lock.usageLimit || null, aria: 'Minutos de pantalla al día' })}</div>`; }
   if (E.mod(S, 'habits') && (S.habits || []).length) h += `<div class="section">Hábitos <small>30 días</small></div><div class="list">${S.habits.map(x => { const id = (x.check ? 'check:' : 'habit:') + x.id; let c = 0; for (let i = 1; i <= 30; i++) if (S.log?.[E.addDays(n.date, -i)]?.blocks?.[id]?.status === 'done') c++; return `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow">${esc(x.title)}</div><span class="val num"><b style="color:var(--label)">${c}</b>/30 · racha ${E.streakOf(S, id, n.date)}</span></div>`; }).join('')}</div>`;
   return h;
 }
@@ -806,6 +825,30 @@ function compositeCard(g, pr) {
     <div class="btns" style="margin-top:8px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`;
 }
 
+// ───────── JUSTIFICAR (por voz o texto) ─────────
+let rec = null;
+function listen(ta, btn) {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) { ta.focus(); toast('Usa el micrófono del teclado para dictar'); return; }
+  if (rec) { rec.stop(); return; }
+  const base = ta.value ? ta.value + ' ' : ''; rec = new R(); rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = true;
+  rec.onresult = (e) => { ta.value = base + [...e.results].map(x => x[0].transcript).join(' '); };
+  rec.onend = () => { rec = null; btn.classList.remove('rec'); btn.innerHTML = `${svgS(I.mic, 22)}`; };
+  rec.onerror = () => { toast('No te he oído. Prueba con el micrófono del teclado.'); };
+  rec.start(); btn.classList.add('rec'); btn.innerHTML = `<span class="recdot"></span>`;
+}
+function viewJustify() {
+  const n = now(); const st = E.lockStatus(S, n, ctx()); const p = plan(n.date);
+  const miss = p.blocks.filter(b => b.critical && b.checkable && b.end <= n.min && !E.isDoneLike(b.status) && b.kind !== 'plan' && !st.reasons.some(r => r.blockId === b.id));
+  const items = [...st.reasons.filter(r => r.excusable), ...miss.map(b => ({ key: `block:${n.date}:${b.id}`, blockId: b.id, title: `${b.title} sin completar` }))];
+  let h = `<div class="wiz"><div class="row"><span class="eyebrow">${E.fmt(realNow().min)}</span><button class="btn sm right" data-go="hoy">Cerrar</button></div><h1 style="margin-top:14px">${items.length ? 'Justificar' : 'Todo en orden'}</h1>`;
+  if (!items.length) return h + `<p class="lead">No hay nada pendiente ni bloqueado ahora mismo.</p></div>`;
+  h += `<p class="lead">Cuéntalo hablando o escribiendo. Queda registrado y lo verás en el balance del domingo.</p><div class="list">${items.map(r => `<div class="li"><span class="dot" style="--c:var(--orange)"></span><div class="grow">${esc(r.title)}</div>${r.blockId && !r.focus ? `<button class="btn sm" data-a="done" data-id="${r.blockId}" data-d="${n.date}">Hecho</button>` : ''}</div>`).join('')}</div>
+    <div class="voicebox"><textarea class="field" id="jtxt" placeholder="Qué ha pasado (mínimo ${S.settings.lock.minExcuseChars || 20} caracteres)"></textarea><button class="micbtn" id="jmic" aria-label="Dictar">${svgS(I.mic, 22)}</button></div>
+    <div class="wizbar"><button class="btn primary grow" data-a="justify-go">Justificar${items.length > 1 ? ' todo' : ''}</button></div></div>`;
+  return h;
+}
+
 // ───────── WIDGETS (Hoy) ─────────
 const W_ = (size, inner, cls = '', attrs = '') => `<section class="w w-${size} card ${cls}" ${attrs}>${inner}</section>`;
 const wHead = (icon, label, right = '') => `<div class="wh">${svgS(icon, 14)}<span>${esc(label)}</span>${right ? `<span class="right">${right}</span>` : ''}</div>`;
@@ -860,6 +903,10 @@ const WIDGETS = {
     return W_('m', wHead(I.week, 'Semana', comp.total ? comp.pct + '%' : '') + `<div class="weekstrip" style="padding:8px 0 0">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = E.addDays(mon, i); const sc = d <= n.date ? E.dayScore(S, d) : null; const col = !sc ? 'var(--label4)' : sc.pct >= 80 ? 'var(--green)' : sc.pct >= 50 ? 'var(--orange)' : 'var(--red)';
       return `<button class="${d === n.date ? 'today' : ''}" data-a="day" data-d="${d}">${E.DOW_SHORT[i]}<svg width="30" height="30">${ring(sc?.pct || 0, col, 30, 4)}</svg></button>`; }).join('')}</div>`, '', 'data-go="semana"');
   } },
+  screen: { name: 'Tiempo de pantalla', size: 's', need: () => SERVER.usage && (SERVER.usage.today.opens || S.settings.lock.usageLimit), render() {
+    const u = SERVER.usage.today; const L = S.settings.lock.usageLimit; const top = Object.entries(u.apps || {}).filter(([, v]) => v.opens).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 2);
+    return W_('s', wHead(I.lock, 'Pantalla', `${u.opens} aperturas`) + `<div class="v2">${u.minutes}<small> min${L ? ' / ' + L : ''}</small></div>${L ? `<div class="bar" style="margin-top:8px;--c:${u.minutes > L * .8 ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, u.minutes / L * 100)}%"></i></div>` : ''}${top.length ? `<div class="tiny" style="margin-top:8px">${top.map(([a, v]) => `${esc(a)} ${v.minutes}′`).join(' · ')}</div>` : ''}`);
+  } },
   streak: { name: 'Racha', size: 's', render(p, n) { const s = E.streakDays(S, n.date); return W_('s', wHead(I.bolt, 'Racha') + `<div class="v2">${s}<small> días</small></div><div class="tiny">seguidos por encima del 80 %</div>`); } },
   exam: { name: 'Próximo examen', size: 's', need: () => E.mod(S, 'study'), render(p, n) {
     const t = (S.tasks || []).filter(t => !t.done && ['examen', 'parcial'].includes(t.type) && t.date >= n.date).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -870,7 +917,7 @@ const WIDGETS = {
     return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span style="${gp.state === 'behind' ? 'color:var(--orange);font-weight:700' : ''}">${gp.composite ? `${gp.current}/${gp.target}` : gp.whoop ? (gp.current ?? '–') + ' ' + esc(g.unit || '') : gp.pct + '%'}</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
   } },
 };
-const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'week', 'streak', 'exam', 'goal'];
+const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'screen', 'week', 'streak', 'exam', 'goal'];
 function ensureWidgets() {
   const t = S.appearance.today || [];
   if (!t.some(c => c.id === 'hero')) { S.appearance.today = DEFAULT_WIDGETS.map(id => ({ id, on: true })); return; }
@@ -930,14 +977,15 @@ function draw() {
   if (!S && !pulled) { app.innerHTML = ''; return; }
   if (!S) { S = E.blankState({ start: null }); save(false); }
   if (!S.setupDone && !['setup', 'ajustes', 'ano', 'hoy'].includes(r)) { location.hash = '#/setup'; return; }
-  const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach };
+  const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach, justify: viewJustify };
   if (r === 'hoy' && !viewDate && S.setupDone && S.lastBrief !== now().date && now().min < 13 * 60) { const p0 = plan(now().date); if (!p0.paused && !p0.unplanned) { location.hash = '#/brief'; return; } }
-  const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach'].includes(r);
+  const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify'].includes(r);
   const scroll = window.scrollY;
   app.innerHTML = v() + (full ? '' : tabbar(r));
   app.className = full ? (r === 'coach' ? 'app' : '') : 'app';
   window.scrollTo(0, scroll);
   const wire = (ta, prev) => { if (ta) ta.oninput = () => { $(prev).innerHTML = ta.value.split('\n').filter(Boolean).map(l => capChip(E.parseCapture(l, S, now().date))).join(''); }; };
+  const jm = $('#jmic'); if (jm) jm.onclick = () => listen($('#jtxt'), jm);
   wire($('#closecap'), '#closeprev'); wire($('#plcap'), '#plprev'); wire($('#wcap'), '#wcapprev');
 }
 function capChip(x) {
@@ -967,6 +1015,8 @@ document.addEventListener('click', async (ev) => {
     case 'glass': { S.nutrition.water ??= {}; const i = Number(a.dataset.i); const cur = Math.floor((S.nutrition.water[n.date] || 0) / 250); S.nutrition.water[n.date] = (i + 1 === cur ? i : i + 1) * 250; save(); navigator.vibrate?.(8); break; }
     case 'hab': { const on = S.log?.[n.date]?.blocks?.[id]?.status === 'done'; setStatus(n.date, id, on ? null : 'done'); save(); break; }
     case 'devices': deviceSheet(); break;
+    case 'justify-go': { const t = ($('#jtxt')?.value || '').trim(); if (t.length < (S.settings.lock.minExcuseChars || 20)) { toast(`Cuéntalo un poco más (mín. ${S.settings.lock.minExcuseChars || 20} caracteres)`); break; } rec?.stop(); const st = E.lockStatus(S, n, ctx()); const msg = E.applyExcuse(S, n, t, st.reasons); save(false); toast(msg.split('.')[0]); go('hoy'); break; }
+    case 'test-lock': { try { const r = await api(`lock?u=${UID}&app=&format=json`); toast(r.locked ? `Bloqueado: ${r.reasons[0].title}` : 'Funciona: ahora mismo no estás bloqueado'); } catch { toast('No conecta con el servidor'); } break; }
     case 'metric-set': { const m = E.WHOOP_METRICS[v]; const val = prompt(`${m.name} (${m.unit})`, E.manualValue(S, v, n.date) ?? ''); if (val != null && val !== '') { S.metrics ??= {}; (S.metrics[v] ??= []).push({ date: n.date, value: Number(String(val).replace(',', '.')) }); save(); toast('Apuntado'); } break; }
     case 'look': Object.assign(S.appearance, LOOKS[v]); save(); break;
     case 'cstyle': S.appearance.style = v; save(); break;

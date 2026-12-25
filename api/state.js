@@ -1,5 +1,5 @@
 // GET ?u=ID → estado guardado + datos de Whoop + aperturas de hoy · PUT {u, state} → guarda
-import { db, send, body, query, ID_RE } from './_lib.js';
+import { db, send, body, query, ID_RE, usageFor } from './_lib.js';
 import * as E from '../public/engine.js';
 
 export default async function handler(req, res) {
@@ -9,8 +9,8 @@ export default async function handler(req, res) {
       const user = await db.getUser(u);
       const tz = user?.state?.profile?.tz || 'Europe/Madrid';
       const date = E.logicalNow(E.localNow(tz)).date;
-      const opensToday = user ? await db.opensCount(u, date) : 0;
-      return send(res, 200, { state: user?.state || null, whoop: user?.whoop || null, opensToday, ai: !!process.env.ANTHROPIC_API_KEY });
+      const usage = user ? await usageFor(u, date, 13) : { today: { opens: 0, minutes: 0, apps: {} }, days: {} };
+      return send(res, 200, { state: user?.state || null, whoop: user?.whoop || null, opensToday: usage.today.opens, usage, ai: !!process.env.ANTHROPIC_API_KEY });
     }
     if (req.method === 'PUT' || req.method === 'POST') {
       const { u, state, base } = await body(req);
