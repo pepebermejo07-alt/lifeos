@@ -10,7 +10,7 @@ export default async function handler(req, res) {
     if (!user?.state?.profile) return send(res, 200, 'OK', 'text/plain; charset=utf-8');
     const ln = E.logicalNow(E.localNow(user.state.profile.tz || 'Europe/Madrid'));
     if (app) await db.addOpen(u, String(app).slice(0, 40), ln.date);
-    const opens = await db.opensCount(u, ln.date);
+    E.setWhoop(user.whoop); const opens = await db.opensCount(u, ln.date);
     const st = E.lockStatus(user.state, ln, { whoop: user.whoop, opens });
     if (format === 'json') return send(res, 200, { ...st, opens });
     send(res, 200, st.locked ? 'LOCKED' : 'OK', 'text/plain; charset=utf-8');

@@ -23,6 +23,7 @@ export async function tickUser(u, at = new Date()) {
     try { whoop = await whoopSync(u); } catch { /* se reintenta en la próxima hora */ }
   }
   if (whoop && E.applyWhoopWorkouts(st, whoop)) { st.updatedAt = Date.now(); await db.saveState(u.id, st); }
+  E.setWhoop(whoop);
   const ln = E.logicalNow(E.localNow(st.profile.tz || 'Europe/Madrid', at));
   const opens = await db.opensCount(u.id, ln.date);
   const ctx = { whoop, opens };

@@ -33,7 +33,7 @@ async function pushState() { if (!S) return; try { await api('state', { method: 
 async function pullState() {
   try {
     const r = await api('state?u=' + UID);
-    SERVER = { ...SERVER, whoop: r.whoop, opensToday: r.opensToday || 0, online: true, ai: !!r.ai };
+    SERVER = { ...SERVER, whoop: r.whoop, opensToday: r.opensToday || 0, online: true, ai: !!r.ai }; E.setWhoop(r.whoop);
     if (r.state && (!S || (r.state.updatedAt || 0) > (S.updatedAt || 0))) { S = r.state; localStorage.setItem(LS, JSON.stringify(S)); }
     else if (S && (!r.state || (S.updatedAt || 0) > (r.state.updatedAt || 0))) pushState();
     migrate();
@@ -181,7 +181,7 @@ function viewHoy() {
   if (lock.locked) h += `<button class="banner" data-go="lock">${svgS(I.lock, 22)}<div class="grow"><b>Móvil bloqueado</b><br>${esc(lock.reasons[0].title)}${lock.reasons.length > 1 ? ` y ${lock.reasons.length - 1} más` : ''}</div><span class="muted">›</span></button>`;
   if (!isToday) h += `<div class="btns" style="margin:-4px 0 12px"><button class="btn sm" data-a="today">Volver a hoy</button></div>`;
   h += `<div class="chips">${Object.entries(E.MODES).map(([k, l]) => `<button class="chip ${p.mode === k ? 'on' : ''}" data-a="mode" data-v="${k}" data-d="${d}">${l}</button>`).join('')}<button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} Salgo esta noche</button></div>`;
-  if (p.notes.length) h += p.notes.map(x => `<div class="note">${esc(x)}</div>`).join('');
+  if (p.notes.length) h += `<details class="card notes"><summary><span class="wh">${svgS(I.spark, 14)}<span>Plan ajustado</span></span><span class="sub" style="margin-left:8px">${p.notes.length} cambio${p.notes.length > 1 ? 's' : ''} por tu semana y tus objetivos</span><span class="right muted">›</span></summary>${p.notes.map(x => `<div class="note">• ${esc(x)}</div>`).join('')}</details>`;
   if (isToday) h += overdueBanner(p, n);
   h += bento(p, n, d, isToday);
   return h;
@@ -339,7 +339,8 @@ function viewAno() {
     const list = gs.filter(g => (g.faction || null) === fid && !g.private); if (!list.length) continue;
     h += `<div class="sub" style="margin:14px 6px 8px;font-weight:700;color:${fid ? fc(fid) : 'var(--label2)'}">${fid ? esc(fn(fid)) : 'Sin facción'}</div><div class="list">`;
     for (const g of list) { const pr = E.goalProgress(S, g, n.date);
-      h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="top"><b>${esc(g.title)}</b><span>${String(pr.current).replace('.', ',')} / ${String(pr.target).replace('.', ',')} ${esc(g.unit || '')}</span></div><div class="bar"><i style="width:${pr.pct}%"></i></div>
+      if (pr.whoop) { h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="row"><div class="grow"><b style="font-size:17px">${esc(g.title)}</b><div class="sub">${E.WHOOP_METRICS[g.auto.metric]?.name} · media ${g.auto.window || 7} días · Whoop</div>${stateChip(pr)}</div>${gauge(pr, g)}</div><div class="btns" style="margin-top:6px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; continue; }
+      h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="top"><b>${esc(g.title)}</b><span>${String(pr.current).replace('.', ',')} / ${String(pr.target).replace('.', ',')} ${esc(g.unit || '')}</span></div><div class="bar"><i style="width:${pr.pct}%"></i></div>${pr.expected != null && pr.state !== 'done' ? `<div class="row tiny" style="margin-top:6px"><span>A estas alturas deberías ir por ${String(pr.expected).replace('.', ',')}</span><span class="right">${stateChip(pr, true)}</span></div>` : ''}
         <div class="btns" style="margin-top:10px">${g.auto ? `<span class="tiny" style="align-self:center">Automático</span>` : `<button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="-1">−</button><button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="1">+</button><button class="btn sm" data-a="goal-set" data-id="${g.id}">Valor</button>`}<button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; }
     h += `</div>`;
   }
@@ -436,6 +437,8 @@ function viewNutri() {
 function viewSueno() {
   const w = SERVER.whoop; const n = now(); const p = plan(n.date);
   let h = whoopWidgets(p);
+  const wg = (S.goals || []).filter(g => g.auto?.type === 'whoop');
+  if (wg.length) h += `<div class="list">${wg.map(g => { const pr = E.goalProgress(S, g, n.date); return `<div class="goal"><div class="row"><div class="grow"><b>${esc(g.title)}</b><div class="sub">media ${g.auto.window || 7} días</div>${stateChip(pr)}</div>${gauge(pr, g, 100)}</div></div>`; }).join('')}</div>`;
   if (w?.strain != null) h += `<div class="card"><div class="row"><b>Esfuerzo de hoy</b><span class="right num" style="font-weight:700;font-size:22px">${Number(w.strain).toFixed(1).replace('.', ',')}</span></div></div>`;
   if (!w) h += `<div class="card empty">Conecta Whoop en Ajustes → Conexiones para ver recuperación y sueño.</div>`;
   if (E.mod(S, 'wake') && p.nextWake != null) h += `<div class="card"><div class="row"><div><div class="sub">Esta noche</div><div style="font-size:28px;font-weight:700" class="num">${E.fmt(p.bed)}</div></div><div class="right" style="text-align:right"><div class="sub">Mañana</div><div style="font-size:28px;font-weight:700" class="num">${E.fmt(p.nextWake)}</div></div></div></div>`;
@@ -741,6 +744,17 @@ async function askCoach(q) {
 const scrollChat = () => setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
 
 
+function stateChip(pr, inline) {
+  const m = { ok: ['g', 'En ritmo'], done: ['g', 'Conseguido'], behind: ['', 'Por detrás'], nodata: ['b', 'Sin datos aún'] }[pr.state]; if (!m) return '';
+  return `<span class="tag ${m[0]}" style="${inline ? '' : 'margin:8px 0 0;display:inline-block'}">${m[1]}</span>`;
+}
+function gauge(pr, g, size = 116) {
+  const r = size / 2 - 10, c = size / 2, L = Math.PI * r; const p = Math.min(1, (pr.pct || 0) / 100);
+  const col = pr.state === 'ok' ? 'var(--green)' : pr.state === 'behind' ? 'var(--orange)' : 'var(--label3)';
+  return `<svg width="${size}" height="${size * .66}" viewBox="0 0 ${size} ${size * .66}" style="flex:none;overflow:visible"><path d="M10,${c} A${r},${r} 0 0 1 ${size - 10},${c}" fill="none" stroke="var(--fill2)" stroke-width="10" stroke-linecap="round"/><path d="M10,${c} A${r},${r} 0 0 1 ${size - 10},${c}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - p)}" style="transition:stroke-dashoffset 1s var(--ease)"/>
+    <text x="${c}" y="${c - 8}" text-anchor="middle" font-size="22" font-weight="700" fill="var(--label)">${pr.current == null ? '–' : String(pr.current).replace('.', ',')}</text><text x="${c}" y="${c + 10}" text-anchor="middle" font-size="11" fill="var(--label2)">${pr.down ? '≤' : '≥'} ${String(pr.target).replace('.', ',')} ${esc(g.unit || '')}</text></svg>`;
+}
+
 // ───────── WIDGETS (Hoy) ─────────
 const W_ = (size, inner, cls = '', attrs = '') => `<section class="w w-${size} card ${cls}" ${attrs}>${inner}</section>`;
 const wHead = (icon, label, right = '') => `<div class="wh">${svgS(icon, 14)}<span>${esc(label)}</span>${right ? `<span class="right">${right}</span>` : ''}</div>`;
@@ -802,7 +816,7 @@ const WIDGETS = {
     const left = E.diffDays(t.date, n.date); return W_('s', wHead(I.cal, t.type === 'parcial' ? 'Parcial' : 'Examen') + `<div class="v2" style="${left <= 3 ? 'color:var(--red)' : ''}">${left === 0 ? 'Hoy' : left}<small>${left === 0 ? '' : ' días'}</small></div><div class="sub ellipsis">${esc(t.subject || t.title)}</div>`, '', 'data-go="semana"');
   } },
   goal: { name: 'Objetivos', size: 's', need: () => (S.goals || []).length, render(p, n) {
-    return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span>${gp.pct}%</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
+    return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span style="${gp.state === 'behind' ? 'color:var(--orange);font-weight:700' : ''}">${gp.whoop ? (gp.current ?? '–') + ' ' + esc(g.unit || '') : gp.pct + '%'}</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
   } },
 };
 const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'week', 'streak', 'exam', 'goal'];
@@ -886,7 +900,7 @@ function liveTick() {
   if (n.min !== lastMinute) { lastMinute = n.min; if (['hoy', 'lock'].includes(route()) && !document.querySelector('.sheet') && !document.activeElement?.matches('input,textarea,select')) draw(); return; }
   if (route() === 'hoy' && !viewDate) { const el = $('#live'); if (el) { const p = plan(n.date); if (!p.paused && !p.unplanned) el.innerHTML = liveCard(p, n); } }
 }
-function navigate() { expanded = null; if (route() !== 'plan') PL = null; const run = () => { draw(); window.scrollTo(0, 0); }; if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(run); else run(); }
+function navigate() { expanded = null; if (route() !== 'plan') PL = null; const run = () => { draw(); window.scrollTo(0, 0); }; if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t = document.startViewTransition(run); for (const k of ['ready', 'finished', 'updateCallbackDone']) t[k]?.catch?.(() => {}); } else run(); }
 
 // ───────── eventos ─────────
 document.addEventListener('click', async (ev) => {
@@ -1037,7 +1051,7 @@ function captureSheet() {
   inp.oninput = () => { sh.querySelector('#capprev').innerHTML = inp.value ? capChip(E.parseCapture(inp.value, S, now().date)) : ''; };
 }
 function goalSheet(g) {
-  const habits = S.habits || []; const auto = g?.auto ? (g.auto.type === 'count' ? 'count:' + g.auto.prefix : g.auto.type === 'streak' ? 'streak:' + g.auto.id : g.auto.type) : '';
+  const habits = S.habits || []; const auto = g?.auto ? (g.auto.type === 'count' ? 'count:' + g.auto.prefix : g.auto.type === 'streak' ? 'streak:' + g.auto.id : g.auto.type === 'whoop' ? 'whoop:' + g.auto.metric : g.auto.type) : '';
   const ms = g?.milestones || [];
   const sh = sheet(`<h3>${g ? 'Editar objetivo' : 'Nuevo objetivo'}</h3><form data-sheet="goal" data-id="${g?.id || ''}">
     <label class="lab">Objetivo</label><input class="field" name="title" value="${esc(g?.title || '')}" placeholder="Leer 10 libros" required>
@@ -1047,7 +1061,10 @@ function goalSheet(g) {
     <label class="lab">Seguimiento</label><select class="field" name="auto"><option value="">Manual (lo actualizo yo)</option>
       ${habits.map(h => `<option value="count:habit:${h.id}" ${auto === 'count:habit:' + h.id ? 'selected' : ''}>Días con «${esc(h.title)}»</option><option value="streak:habit:${h.id}" ${auto === 'streak:habit:' + h.id ? 'selected' : ''}>Racha de «${esc(h.title)}»</option>`).join('')}
       ${E.mod(S, 'training') ? `<option value="count:gym" ${auto === 'count:gym' ? 'selected' : ''}>Sesiones de gym</option><option value="count:run" ${auto === 'count:run' ? 'selected' : ''}>Carreras</option><option value="runKm" ${auto === 'runKm' ? 'selected' : ''}>Distancia de carrera (km)</option>` : ''}
-      ${E.mod(S, 'finance') ? `<option value="cushion" ${auto === 'cushion' ? 'selected' : ''}>Ahorro (€)</option>` : ''}</select>
+      ${E.mod(S, 'finance') ? `<option value="cushion" ${auto === 'cushion' ? 'selected' : ''}>Ahorro (€)</option>` : ''}
+      <optgroup label="Whoop">${Object.entries(E.WHOOP_METRICS).map(([k, m]) => `<option value="whoop:${k}" ${auto === 'whoop:' + k ? 'selected' : ''}>${m.name}${m.unit ? ' (' + m.unit + ')' : ''}</option>`).join('')}</optgroup></select>
+    <div class="grid2"><div><label class="lab">Media de (Whoop)</label><select class="field" name="window">${[7, 14, 30].map(w => `<option value="${w}" ${(g?.auto?.window || 7) === w ? 'selected' : ''}>${w} días</option>`).join('')}</select></div><div><label class="lab">Mejor si es</label><select class="field" name="dir"><option value="up" ${g?.auto?.dir !== 'down' ? 'selected' : ''}>Más alto</option><option value="down" ${g?.auto?.dir === 'down' ? 'selected' : ''}>Más bajo</option></select></div></div>
+    <div class="li" style="padding:14px 0"><div class="grow">Que el plan se adapte si voy por detrás<div class="sub">Dormir antes, sesión extra, hábito crítico…</div></div><input class="toggle" type="checkbox" name="adapt" ${g?.adapt === false ? '' : 'checked'}></div>
     <label class="lab">Hitos</label><div id="mslist">${ms.map(m => msRow(m)).join('')}</div><button type="button" class="btn link" style="margin-top:8px" onclick="this.previousElementSibling.insertAdjacentHTML('beforeend', window.__msRow())">+ Añadir hito</button>
     <div style="margin-top:18px"><button class="btn primary block">Guardar</button></div>${g ? `<div style="margin-top:10px"><button type="button" class="btn danger block" data-a="goal-del-x">Eliminar</button></div>` : ''}</form>`);
   const del = sh.querySelector('[data-a=goal-del-x]'); if (del) del.onclick = (e) => { e.stopPropagation(); S.goals = S.goals.filter(x => x.id !== g.id); closeSheet(); save(); };
@@ -1143,8 +1160,9 @@ function sheetSubmit(kind, data, f) {
     const milestones = [...ts].map((t, i) => ({ id: ids[i].dataset.ms || E.uid(), title: t.value.trim(), due: dsx[i].value || null, important: is[i].checked })).filter(m => m.title);
     const prevMs = S.goals.find(g => g.id === id)?.milestones || []; for (const m of milestones) { const p = prevMs.find(x => x.id === m.id); if (p?.done) m.done = true; }
     let auto = null; const av = data.auto;
-    if (av?.startsWith('count:')) auto = { type: 'count', prefix: av.slice(6) }; else if (av?.startsWith('streak:')) auto = { type: 'streak', id: av.slice(7) }; else if (av) auto = { type: av };
-    const g = { id: id || E.uid(), title: data.title, faction: data.faction || null, target: Number(data.target) || 1, unit: data.unit, deadline: data.deadline || null, auto, milestones, current: S.goals.find(x => x.id === id)?.current || 0 };
+    if (av?.startsWith('count:')) auto = { type: 'count', prefix: av.slice(6) }; else if (av?.startsWith('streak:')) auto = { type: 'streak', id: av.slice(7) }; else if (av?.startsWith('whoop:')) auto = { type: 'whoop', metric: av.slice(6), window: Number(data.window) || 7, dir: data.dir || E.WHOOP_METRICS[av.slice(6)]?.dir }; else if (av) auto = { type: av };
+    const unit = data.unit || (auto?.type === 'whoop' ? E.WHOOP_METRICS[auto.metric].unit : '');
+    const g = { id: id || E.uid(), title: data.title, faction: data.faction || null, target: Number(String(data.target).replace(',', '.')) || 1, unit, deadline: data.deadline || null, auto, adapt: !!data.adapt, start: S.goals.find(x => x.id === id)?.start || now().date, milestones, current: S.goals.find(x => x.id === id)?.current || 0 };
     if (id) S.goals = S.goals.map(x => x.id === id ? g : x); else S.goals.push(g);
   }
   if (kind === 'proj') { const days = daysFrom(data); const p0 = S.projects.find(x => x.id === id); const p = { ...(p0 || { id: E.uid(), milestones: [], log: [] }), name: data.name, level: data.level, faction: data.faction || null, next: data.next, cadence: days.length ? { days, minutes: Number(data.minutes) || 30, title: data.name } : null, metric: data.unit ? { unit: data.unit, name: data.unit, target: Number(data.target) || 0, current: p0?.metric?.current || 0 } : null }; if (p0) S.projects = S.projects.map(x => x.id === id ? p : x); else S.projects.push(p); }

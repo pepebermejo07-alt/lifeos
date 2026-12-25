@@ -158,8 +158,9 @@ export async function whoopSync(user) {
   // historial diario (para gráficas y Wrapped)
   const H = whoop.history; const sleepById = {};
   for (const x of sl.records || []) { if (x.nap || x.score_state !== 'SCORED') continue; const d = loc(x.end).date; const st = x.score?.stage_summary || {}; const hrs = Math.round(((st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0)) / 36e5 * 10) / 10; H[d] = { ...(H[d] || {}), sleepHours: hrs, sleepPerf: Math.round(x.score?.sleep_performance_percentage ?? 0) }; sleepById[x.id] = d; }
-  for (const x of rec.records || []) if (x.score) { const d = sleepById[x.sleep_id] || loc(x.created_at).date; H[d] = { ...(H[d] || {}), recovery: Math.round(x.score.recovery_score), hrv: Math.round(x.score.hrv_rmssd_milli) }; }
+  for (const x of rec.records || []) if (x.score) { const d = sleepById[x.sleep_id] || loc(x.created_at).date; H[d] = { ...(H[d] || {}), recovery: Math.round(x.score.recovery_score), hrv: Math.round(x.score.hrv_rmssd_milli), rhr: Math.round(x.score.resting_heart_rate) }; }
   for (const x of cy.records || []) if (x.score) { const d = loc(x.start).date; H[d] = { ...(H[d] || {}), strain: Math.round(x.score.strain * 10) / 10 }; }
+  try { const b = await get('/user/measurement/body'); if (b?.weight_kilogram) { whoop.body = { weight: Math.round(b.weight_kilogram * 10) / 10, height: b.height_meter, maxHr: b.max_heart_rate }; const td = loc(new Date().toISOString()).date; H[td] = { ...(H[td] || {}), weight: whoop.body.weight }; } } catch { /* sin permiso de medidas */ }
   for (const k of Object.keys(H).sort().slice(0, -400)) delete H[k];
   const sleep = (sl.records || []).find(s => !s.nap && s.score_state === 'SCORED');
   if (sleep) {

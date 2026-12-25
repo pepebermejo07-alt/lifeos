@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     const { u, messages = [], mode, stats } = await body(req);
     if (!ID_RE.test(u || '')) return send(res, 400, { error: 'ID no válido' });
     const user = await db.getUser(u); const s = user?.state; if (!s?.profile) return send(res, 404, { error: 'Sin datos' });
-    const n = E.logicalNow(E.localNow(s.profile.tz || 'Europe/Madrid'));
+    E.setWhoop(user.whoop); const n = E.logicalNow(E.localNow(s.profile.tz || 'Europe/Madrid'));
     const call = async (payload) => {
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: process.env.AI_MODEL_COACH || 'claude-sonnet-5-5', max_tokens: 900, ...payload }) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || `IA ${r.status}`); return j;

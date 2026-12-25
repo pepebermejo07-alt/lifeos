@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     const user = await db.getUser(u); const st = user?.state;
     if (!st?.profile) return say(res, 'No encuentro tu Life OS. Abre la app una vez para sincronizar.');
     const n = E.logicalNow(E.localNow(st.profile.tz || 'Europe/Madrid'));
-    const ctx = { whoop: user.whoop, opens: await db.opensCount(u, n.date) };
+    E.setWhoop(user.whoop); const ctx = { whoop: user.whoop, opens: await db.opensCount(u, n.date) };
     if (cmd === 'add') {
       if (!String(text).trim()) return say(res, 'No te he oído. Prueba otra vez.');
       const msg = E.applyCapture(st, E.parseCapture(String(text), st, n.date), n.date);

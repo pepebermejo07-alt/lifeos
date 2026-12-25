@@ -89,8 +89,22 @@ export function wakeTarget(s, date) {
   const v = start + (target - start) * (diffDays(date, w.startDate) / diffDays(w.reachBy, w.startDate));
   return Math.round(v / 5) * 5;
 }
+// datos de Whoop disponibles para todo el motor (la app y el servidor los fijan al cargar)
+let WHOOP = null; export const setWhoop = (w) => { WHOOP = w || null; };
+const whoopOf = (ctx = {}) => ctx.whoop || WHOOP;
+export const WHOOP_METRICS = {
+  sleepHours: { name: 'Sueño medio', unit: 'h', dir: 'up' }, sleepPerf: { name: 'Rendimiento del sueño', unit: '%', dir: 'up' },
+  recovery: { name: 'Recuperación media', unit: '%', dir: 'up' }, hrv: { name: 'VFC media', unit: 'ms', dir: 'up' },
+  rhr: { name: 'FC en reposo', unit: 'lpm', dir: 'down' }, strain: { name: 'Esfuerzo medio diario', unit: '', dir: 'up' }, weight: { name: 'Peso', unit: 'kg', dir: 'down' },
+};
+export function whoopValue(metric, date, window = 7, ctx = {}) {
+  const H = whoopOf(ctx)?.history || {};
+  if (metric === 'weight') { const ds = Object.keys(H).filter(d => d <= date && H[d].weight).sort(); return ds.length ? H[ds.at(-1)].weight : (whoopOf(ctx)?.body?.weight ?? null); }
+  const vals = []; for (let i = 0; i < window; i++) { const v = H[addDays(date, -i)]?.[metric]; if (v != null) vals.push(v); }
+  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10 : null;
+}
 function whoopToday(ctx, date) {
-  const w = ctx.whoop; if (!w) return {};
+  const w = whoopOf(ctx); if (!w) return {};
   return { recovery: w.recovery?.date === date ? w.recovery : null, sleep: w.sleep?.date === date ? w.sleep : null };
 }
 export function dayMode(s, date, ctx = {}) {
@@ -198,6 +212,7 @@ export function buildDay(s, date, ctx = {}) {
   const P = s.profile || {}; const T = s.training || {}; const dow = isoDow(date);
   const info = dayInfo(s, date); const mode = dayMode(s, date, ctx);
   const exam = mode === 'examen' ? examSoon(s, date) : null;
+  const ad = ctx._base ? { bedShift: 0, easy: false, cardio: false, habits: new Set(), extra: null, notes: [] } : goalAdaptations(s, date, ctx);
   const light = info.load === 'lleno' || ['postfiesta', 'viaje', 'descanso'].includes(mode);
   const parked = (m) => info.park.includes(m);
   const term = mode === 'viaje' ? null : activeTerm(s, date);
@@ -266,6 +281,8 @@ export function buildDay(s, date, ctx = {}) {
   let nextWake = W ? wakeTarget(s, nextDate) : wake;
   if (W && isoDow(nextDate) >= 6) nextWake = Math.max(nextWake, hm(P.weekendWake || '09:00'));
   let bed = Math.max(nextWake + 1440 - Math.round((P.sleepHours || 8) * 60) - 15, hm('22:30'));
+  if (ad.bedShift && !info.party) bed = Math.max(bed + ad.bedShift, hm('22:00'));
+  notes.push(...ad.notes);
   if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: 'Agua, luz natural y cama hecha', faction: mf(s, 'wake'), critical: true });
 
   // comidas de la dieta antes de despertar: se mueven a después
@@ -309,12 +326,13 @@ export function buildDay(s, date, ctx = {}) {
     let w = null;
     if (plan?.startsWith('r:')) { const r = routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: gymDur, routineId: r?.id }; }
     else if (plan === 'run') { const km = T.runKm || 3; w = { id: 'run', kind: 'run', title: `Correr ${String(km).replace('.', ',')} km`, detail: 'Ritmo cómodo', critical: true, dur: Math.round(10 + km * 7.5) }; }
-    else if (ws.gymPlan - ws.gym > 0 && !light && !exam && T.compensate !== false) w = { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
+    else if ((ws.gymPlan - ws.gym > 0 || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
     if (w) {
       if (exam) w = { id: w.id, kind: 'workout', title: LIGHT.walk, detail: 'Semana de examen: despeja la cabeza sin cansarte', critical: false, dur: 30 };
       else if (mode === 'postfiesta' && !green) w = { id: w.id, kind: 'workout', title: LIGHT.mobility, detail: '', critical: false, dur: 25 };
       else if (red) w = { ...w, title: w.kind === 'run' ? LIGHT.walk : LIGHT.zone2, detail: 'Recuperación baja', dur: 35 };
       else if (info.load === 'lleno') w = { ...w, title: `${w.title} (corto)`, dur: Math.min(w.dur, 45), critical: false };
+      else if (ad.easy && w.kind === 'gym') w = { ...w, detail: 'Objetivo de recuperación por detrás: sin llegar al fallo. ' + (w.detail || '') };
       const item = { ...w, faction: mf(s, 'training') };
       flex(item, item.dur, { maxEnd: 13 * 60 + 30 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
     }
@@ -326,8 +344,9 @@ export function buildDay(s, date, ctx = {}) {
   if (mod(s, 'habits') && !parked('habits')) for (const h of s.habits || []) {
     if (h.check || h.when === 'night') continue;
     if (h.days && !h.days.includes(dow)) continue;
-    if ((light || exam) && !h.critical) continue;
-    flex({ id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical }, h.minutes || 15, h.when === 'evening' ? { late: true } : {});
+    const boosted = ad.habits.has(h.id);
+    if ((light || exam) && !h.critical && !boosted) continue;
+    flex({ id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }, h.minutes || 15, h.when === 'evening' ? { late: true } : {});
   }
 
   // estudio
@@ -348,6 +367,10 @@ export function buildDay(s, date, ctx = {}) {
   }
   const apt = mod(s, 'aptitude') && !parked('aptitude') && !light && !exam ? currentAptitude(s, date) : null;
   if (apt) { const wk = Math.min(apt.steps.length || 1, Math.ceil(Number(date.slice(8)) / 7.75)); flex({ id: 'aptitud', kind: 'aptitud', title: apt.title, detail: apt.steps[wk - 1] ? `Semana ${wk}: ${apt.steps[wk - 1]}` : '', faction: mf(s, 'aptitude') }, apt.minutes || 15); }
+
+  // cardio para el objetivo de esfuerzo
+  if (ad.cardio && mod(s, 'training') && !parked('training') && !light && !exam && !blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind)))
+    flex({ id: 'goal:cardio', kind: 'workout', title: 'Cardio zona 2 · 30 min', detail: 'Para tu objetivo de esfuerzo', faction: mf(s, 'training') }, 30, { late: true });
 
   // extras del día
   for (const x of s.extraBlocks?.[date] || []) if (!x.start) flex({ checkable: true, ...x }, x.minutes || 20);
@@ -495,6 +518,11 @@ export function notificationsFor(s, plan, ctx = {}) {
     const left = diffDays(t.date, d);
     if ([14, 7, 3, 1].includes(left)) out.push({ key: `${d}:exam:${t.id}`, at: (plan.wake ?? hm('09:00')) + 30, title: `${left === 1 ? 'Mañana' : 'En ' + left + ' días'}: ${t.type} de ${t.subject || t.title}`, body: 'El estudio ya está en tu plan.', url: '#/semana' });
   }
+  if (mod(s, 'nutrition')) {
+    const T = s.nutrition?.targets || {}; const nl = s.nutrition?.log?.[d] || []; const prot = nl.reduce((t, x) => t + (Number(x.protein) || 0), 0); const water = s.nutrition?.water?.[d] || 0;
+    if (T.protein && T.protein - prot > 20) out.push({ key: `${d}:protein`, at: hm('20:00'), title: `Te faltan ${T.protein - prot} g de proteína`, body: 'Tenlo en cuenta en la cena.', url: '#/salud' });
+    if (T.water && water < T.water / 2) out.push({ key: `${d}:water`, at: hm('17:00'), title: 'Vas corto de agua', body: `${(water / 1000).toFixed(1).replace('.', ',')} de ${(T.water / 1000).toFixed(1).replace('.', ',')} L. Un vaso ahora.`, url: '#/hoy' });
+  }
   if (intensity !== 'clave') out.push({ key: `${d}:midday`, at: hm('13:15'), title: `Mitad del día · ${prog.pct} %`, body: prog.pct >= 50 ? 'Buen ritmo.' : 'Vas por detrás. Recupera en el próximo hueco.', url: '#/hoy' });
   return out.sort((a, b) => a.at - b.at);
 }
@@ -535,8 +563,42 @@ export function goalProgress(s, g, today) {
   else if (a?.type === 'streak') current = streakOf(s, a.id, today);
   else if (a?.type === 'cushion') current = s.finance?.cushion || 0;
   else if (a?.type === 'runKm') current = s.training?.runKm || 0;
+  else if (a?.type === 'whoop') {
+    current = whoopValue(a.metric, today, a.window || 7);
+    const down = (a.dir || WHOOP_METRICS[a.metric]?.dir) === 'down';
+    if (current == null) return { current: null, target, pct: 0, whoop: true, down, state: 'nodata' };
+    const pct = down ? Math.min(100, Math.round(target / current * 100)) : Math.min(100, Math.round(current / (target || 1) * 100));
+    const ok = down ? current <= target : current >= target;
+    return { current, target, pct, whoop: true, down, state: ok ? 'ok' : 'behind' };
+  }
   const pct = Math.max(0, Math.min(100, Math.round(current / (target || 1) * 100)));
-  return { current: Math.round(current * 100) / 100, target, pct };
+  // ritmo: cuánto deberías llevar a estas alturas si el objetivo tiene fecha
+  let expected = null, state = null;
+  if (g.deadline && target && !(a?.type === 'streak')) {
+    const from = g.start || startDate(s) || `${s.edition || today.slice(0, 4)}-01-01`;
+    const total = Math.max(1, diffDays(g.deadline, from)), done = Math.max(0, Math.min(total, diffDays(today, from)));
+    expected = Math.round(target * done / total * 10) / 10;
+    state = current >= target ? 'done' : done < 7 ? 'ok' : current >= expected * .9 ? 'ok' : 'behind';
+  }
+  return { current: Math.round(current * 100) / 100, target, pct, expected, state };
+}
+
+// Objetivos que mueven el plan: si vas por detrás, el día se ajusta.
+export function goalAdaptations(s, date, ctx = {}) {
+  const ad = { bedShift: 0, easy: false, cardio: false, habits: new Set(), extra: null, notes: [] };
+  for (const g of s.goals || []) {
+    if (g.adapt === false || !g.auto) continue;
+    const pr = goalProgress(s, g, addDays(date, -1)); if (pr.state !== 'behind') continue;
+    const a = g.auto;
+    if (a.type === 'whoop') {
+      if (['sleepHours', 'sleepPerf', 'recovery', 'hrv', 'rhr'].includes(a.metric) && !ad.bedShift) { ad.bedShift = -30; ad.notes.push(`«${g.title}» va por detrás: hoy a dormir 30 min antes.`); }
+      if (['recovery', 'hrv', 'rhr'].includes(a.metric)) ad.easy = true;
+      if (a.metric === 'strain') { ad.cardio = true; ad.notes.push(`«${g.title}» va por detrás: añado cardio suave si hay hueco.`); }
+    } else if ((a.type === 'count' || a.type === 'streak') && String(a.prefix || a.id).startsWith('habit:')) {
+      ad.habits.add(String(a.prefix || a.id).slice(6)); ad.notes.push(`«${g.title}» va por detrás: hoy ese hábito es crítico.`);
+    } else if (a.type === 'count' && ['gym', 'run'].includes(a.prefix) && !ad.extra) { ad.extra = a.prefix; ad.notes.push(`«${g.title}» va por detrás: sesión extra si hay hueco.`); }
+  }
+  return ad;
 }
 
 // ───────────────────────── captura rápida ─────────────────────────
@@ -739,7 +801,8 @@ export function coachContext(s, n, ctx = {}) {
   }
   const tasks = (s.tasks || []).filter(t => !t.done && t.date && diffDays(t.date, n.date) <= 21 && t.date >= n.date);
   if (tasks.length) L.push(`Próximos exámenes/entregas: ${tasks.map(t => `${t.type} ${t.subject || t.title} el ${t.date}${t.time ? ' ' + t.time : ''}`).join('; ')}.`);
-  if ((s.goals || []).length) L.push(`Objetivos: ${s.goals.map(g => { const pr = goalProgress(s, g, n.date); return `${g.title} ${pr.current}/${pr.target}`; }).join('; ')}.`);
+  if ((s.goals || []).length) L.push(`Objetivos: ${s.goals.map(g => { const pr = goalProgress(s, g, n.date); return `${g.title} ${pr.current ?? '—'}/${pr.target}${pr.expected != null ? ` (debería ir por ${pr.expected})` : ''}${pr.state === 'behind' ? ' [POR DETRÁS]' : ''}`; }).join('; ')}.`);
+  const H = whoopOf(ctx)?.history; if (H) L.push(`Whoop 7 días: sueño ${whoopValue('sleepHours', n.date, 7, ctx) ?? '—'} h, recuperación ${whoopValue('recovery', n.date, 7, ctx) ?? '—'} %, VFC ${whoopValue('hrv', n.date, 7, ctx) ?? '—'} ms, esfuerzo ${whoopValue('strain', n.date, 7, ctx) ?? '—'}.`);
   if (ctx.whoop?.recovery) L.push(`Whoop: recuperación ${ctx.whoop.recovery.score}% (${ctx.whoop.recovery.date}), sueño ${ctx.whoop.sleep?.hours ?? '?'} h.`);
   const nl = s.nutrition?.log?.[n.date]; if (mod(s, 'nutrition')) L.push(`Nutrición hoy: ${nl?.length || 0} comidas, ${nl ? nl.reduce((t, x) => t + (Number(x.protein) || 0), 0) : 0} g proteína (objetivo ${s.nutrition?.targets?.protein || '—'}), agua ${s.nutrition?.water?.[n.date] || 0} ml.`);
   L.push(`Racha de días ≥80%: ${streakDays(s, n.date)}.`);
