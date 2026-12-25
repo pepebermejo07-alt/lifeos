@@ -331,3 +331,5 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--labe
 @keyframes pop-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.97); } }
 
 .notes { padding: 14px 18px; } .notes summary { list-style: none; display: flex; align-items: center; cursor: pointer; } .notes summary::-webkit-details-marker { display: none; } .notes[open] summary .right { transform: rotate(90deg); } .notes .note { padding: 8px 0 0; }
+
+.comprow { padding: 12px 0; } .comprow + .comprow { border-top: .5px solid var(--sep); }

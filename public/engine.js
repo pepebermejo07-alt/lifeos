@@ -96,7 +96,38 @@ export const WHOOP_METRICS = {
   sleepHours: { name: 'Sueño medio', unit: 'h', dir: 'up' }, sleepPerf: { name: 'Rendimiento del sueño', unit: '%', dir: 'up' },
   recovery: { name: 'Recuperación media', unit: '%', dir: 'up' }, hrv: { name: 'VFC media', unit: 'ms', dir: 'up' },
   rhr: { name: 'FC en reposo', unit: 'lpm', dir: 'down' }, strain: { name: 'Esfuerzo medio diario', unit: '', dir: 'up' }, weight: { name: 'Peso', unit: 'kg', dir: 'down' },
+  sleepConsistency: { name: 'Consistencia del sueño', unit: '%', dir: 'up' }, steps: { name: 'Pasos', unit: 'pasos/día', dir: 'up' },
+  z13: { name: 'Zonas 1–3', unit: 'min/sem', dir: 'up', week: true }, z45: { name: 'Zonas 4–5', unit: 'min/sem', dir: 'up', week: true }, strengthMin: { name: 'Fuerza', unit: 'min/sem', dir: 'up', week: true },
+  vo2max: { name: 'VO₂ máx', unit: 'ml/kg/min', dir: 'up', manual: true }, leanMass: { name: 'Masa magra', unit: '%', dir: 'up', manual: true },
+  whoopAge: { name: 'WHOOP Age', unit: 'años', dir: 'down', manual: true }, pace: { name: 'Ritmo de envejecimiento', unit: 'x', dir: 'down', manual: true },
 };
+// Plantilla con los umbrales que tú diste para WHOOP Healthspan (puedes cambiarlos al crearla)
+export const HEALTHSPAN_TEMPLATE = { title: 'Máximo rejuvenecimiento · WHOOP Healthspan', components: [
+  { metric: 'sleepConsistency', target: 85 }, { metric: 'sleepHours', target: 7.5, max: 8.5 }, { metric: 'z13', target: 150 }, { metric: 'z45', target: 25 },
+  { metric: 'strengthMin', target: 120 }, { metric: 'steps', target: 10000 }, { metric: 'vo2max', target: 55 }, { metric: 'rhr', target: 50 }, { metric: 'leanMass', target: 80 }] };
+export function manualValue(s, metric, date) { const l = (s.metrics?.[metric] || []).filter(x => x.date <= date).sort((a, b) => a.date.localeCompare(b.date)); return l.length ? l.at(-1).value : null; }
+export function weekSum(metric, date, ctx = {}) {
+  const H = whoopOf(ctx)?.history || {}; const mon = mondayOf(date); let sum = 0, any = false;
+  for (let d = mon; d <= date; d = addDays(d, 1)) if (H[d]?.[metric] != null) { sum += H[d][metric]; any = true; }
+  return any ? Math.round(sum) : 0;
+}
+export function weekAvg(metric, date, weeks = 4, ctx = {}) {
+  const H = whoopOf(ctx)?.history || {}; const out = [];
+  for (let w = 1; w <= weeks; w++) { const mon = addDays(mondayOf(date), -7 * w); let sum = 0, any = false; for (let i = 0; i < 7; i++) { const v = H[addDays(mon, i)]?.[metric]; if (v != null) { sum += v; any = true; } } if (any) out.push(sum); }
+  return out.length ? Math.round(out.reduce((a, b) => a + b, 0) / out.length) : null;
+}
+export function componentStatus(s, c, date, ctx = {}) {
+  const m = WHOOP_METRICS[c.metric] || {}; const down = (c.dir || m.dir) === 'down';
+  const meets = (v) => v != null && (down ? v <= c.target : v >= c.target && (c.max == null || v <= c.max));
+  if (m.manual) { const v = manualValue(s, c.metric, date); return { ...c, name: m.name, unit: m.unit, value: v, state: v == null ? 'nodata' : meets(v) ? 'ok' : 'behind', manual: true, down }; }
+  if (m.week) {
+    const week = weekSum(c.metric, date, ctx), avg = weekAvg(c.metric, date, 4, ctx); const elapsed = isoDow(date); const expected = Math.round(c.target * elapsed / 7);
+    const pacingBehind = elapsed >= 3 && week < expected * .8;
+    return { ...c, name: m.name, unit: m.unit, value: avg ?? week, week, expected, state: avg == null && !week ? 'nodata' : (meets(avg ?? week) && !pacingBehind) ? 'ok' : 'behind', pacingBehind, down };
+  }
+  const v = whoopValue(c.metric, date, c.window || 30, ctx);
+  return { ...c, name: m.name, unit: m.unit, value: v, state: v == null ? 'nodata' : meets(v) ? 'ok' : 'behind', down };
+}
 export function whoopValue(metric, date, window = 7, ctx = {}) {
   const H = whoopOf(ctx)?.history || {};
   if (metric === 'weight') { const ds = Object.keys(H).filter(d => d <= date && H[d].weight).sort(); return ds.length ? H[ds.at(-1)].weight : (whoopOf(ctx)?.body?.weight ?? null); }
@@ -271,7 +302,7 @@ export function buildDay(s, date, ctx = {}) {
   // 2) despertar y dormir
   const W = mod(s, 'wake');
   let wake = W ? wakeTarget(s, date) : hm(P.dayStart || '08:00');
-  if (mode === 'finde' && W) wake = Math.max(wake, hm(P.weekendWake || '09:00'));
+  if (mode === 'finde' && W && !ad.consistency) wake = Math.max(wake, hm(P.weekendWake || '09:00'));
   if (['viaje', 'descanso'].includes(mode)) wake += 60;
   if (mode === 'postfiesta') wake = Math.max(wake + 150, hm('10:00'));
   if (red && mode !== 'postfiesta') { wake += 15; notes.push('Recuperación baja: 15 min más de sueño y entreno suave.'); }
@@ -279,10 +310,9 @@ export function buildDay(s, date, ctx = {}) {
   if (wake > firstFixed - 60) wake = Math.max(firstFixed - 75, 6 * 60);
   const nextDate = addDays(date, 1);
   let nextWake = W ? wakeTarget(s, nextDate) : wake;
-  if (W && isoDow(nextDate) >= 6) nextWake = Math.max(nextWake, hm(P.weekendWake || '09:00'));
+  if (W && isoDow(nextDate) >= 6 && !ad.consistency) nextWake = Math.max(nextWake, hm(P.weekendWake || '09:00'));
   let bed = Math.max(nextWake + 1440 - Math.round((P.sleepHours || 8) * 60) - 15, hm('22:30'));
   if (ad.bedShift && !info.party) bed = Math.max(bed + ad.bedShift, hm('22:00'));
-  notes.push(...ad.notes);
   if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: 'Agua, luz natural y cama hecha', faction: mf(s, 'wake'), critical: true });
 
   // comidas de la dieta antes de despertar: se mueven a después
@@ -369,8 +399,13 @@ export function buildDay(s, date, ctx = {}) {
   if (apt) { const wk = Math.min(apt.steps.length || 1, Math.ceil(Number(date.slice(8)) / 7.75)); flex({ id: 'aptitud', kind: 'aptitud', title: apt.title, detail: apt.steps[wk - 1] ? `Semana ${wk}: ${apt.steps[wk - 1]}` : '', faction: mf(s, 'aptitude') }, apt.minutes || 15); }
 
   // cardio para el objetivo de esfuerzo
-  if (ad.cardio && mod(s, 'training') && !parked('training') && !light && !exam && !blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind)))
-    flex({ id: 'goal:cardio', kind: 'workout', title: 'Cardio zona 2 · 30 min', detail: 'Para tu objetivo de esfuerzo', faction: mf(s, 'training') }, 30, { late: true });
+  if (ad.cardio && mod(s, 'training') && !parked('training') && !light && !exam && !blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind) && b.id !== 'goal:walk'))
+    flex({ id: 'goal:cardio', kind: 'workout', title: 'Cardio zona 2 · 40 min', detail: 'Ritmo de conversación · cuenta para zonas 1–3', faction: mf(s, 'training') }, 40, { late: true });
+
+  const hasWorkout = () => blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind));
+  if (ad.hiit && mod(s, 'training') && !parked('training') && !light && !exam && !red && !hasWorkout() && [2, 4, 6].includes(dow))
+    flex({ id: 'goal:hiit', kind: 'workout', title: 'Intervalos · 20 min (zonas 4–5)', detail: 'Calienta 5 min · 4×4 min fuerte / 3 min suave', faction: mf(s, 'training') }, 30);
+  if (ad.walk && !exam) flex({ id: 'goal:walk', kind: 'workout', title: 'Paseo 20 min', detail: 'Para tus pasos diarios', faction: mf(s, 'training') }, 20);
 
   // extras del día
   for (const x of s.extraBlocks?.[date] || []) if (!x.start) flex({ checkable: true, ...x }, x.minutes || 20);
@@ -389,6 +424,8 @@ export function buildDay(s, date, ctx = {}) {
     if (W) push({ id: 'sleep', kind: 'sleep', start: bed, end: bed + 5, title: 'A dormir', detail: `Mañana, ${fmt(nextWake)}`, faction: mf(s, 'wake'), checkable: false });
   } else push({ id: 'party', kind: 'fixed', start: hm('20:30'), end: hm('20:40'), title: 'Noche fuera', detail: 'Mañana, modo post-fiesta', faction: null, checkable: false });
 
+  const has = (id) => blocks.some(b => b.id === id || b.id.startsWith(id));
+  for (const nt of ad.notes) { const ok = { cardio: has('goal:cardio'), hiit: has('goal:hiit'), walk: has('goal:walk'), extra: has('comp:'), bed: !info.party && !!W, consistency: !!W }[nt.k] ?? true; if (ok) notes.push(nt.t); }
   blocks.sort((a, b) => a.start - b.start || a.end - b.end);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
   return { date, mode, wake, bed: W ? bed : null, nextWake: W ? nextWake : null, blocks, notes, recovery, sleep, party: info.party, exam, load: info.load };
@@ -563,6 +600,11 @@ export function goalProgress(s, g, today) {
   else if (a?.type === 'streak') current = streakOf(s, a.id, today);
   else if (a?.type === 'cushion') current = s.finance?.cushion || 0;
   else if (a?.type === 'runKm') current = s.training?.runKm || 0;
+  else if (a?.type === 'composite') {
+    const comps = (a.components || []).map(c => componentStatus(s, c, today));
+    const met = comps.filter(c => c.state === 'ok').length, known = comps.filter(c => c.state !== 'nodata').length;
+    return { current: met, target: comps.length, pct: comps.length ? Math.round(met / comps.length * 100) : 0, composite: comps, state: !known ? 'nodata' : met === comps.length ? 'ok' : 'behind' };
+  }
   else if (a?.type === 'whoop') {
     current = whoopValue(a.metric, today, a.window || 7);
     const down = (a.dir || WHOOP_METRICS[a.metric]?.dir) === 'down';
@@ -585,18 +627,31 @@ export function goalProgress(s, g, today) {
 
 // Objetivos que mueven el plan: si vas por detrás, el día se ajusta.
 export function goalAdaptations(s, date, ctx = {}) {
-  const ad = { bedShift: 0, easy: false, cardio: false, habits: new Set(), extra: null, notes: [] };
+  const ad = { bedShift: 0, easy: false, cardio: false, hiit: false, walk: false, consistency: false, habits: new Set(), extra: null, notes: [] };
   for (const g of s.goals || []) {
     if (g.adapt === false || !g.auto) continue;
+    if (g.auto.type === 'composite') {
+      const y = addDays(date, -1); const comps = (g.auto.components || []).map(c => componentStatus(s, c, y, ctx)).filter(c => c.state === 'behind');
+      const short = (c) => c.name.toLowerCase();
+      for (const c of comps) {
+        if (c.metric === 'sleepConsistency' && !ad.consistency) { ad.consistency = true; ad.notes.push({ k: 'consistency', t: `${g.title}: ${short(c)} baja → misma hora de dormir y despertar todos los días.` }); }
+        if (c.metric === 'sleepHours' && !ad.bedShift && !(c.value > (c.max || 99))) { ad.bedShift = -30; ad.notes.push({ k: 'bed', t: `${g.title}: horas de sueño por debajo → a dormir 30 min antes.` }); }
+        if (['z13', 'rhr'].includes(c.metric) && !ad.cardio) { ad.cardio = true; ad.notes.push({ k: 'cardio', t: `${g.title}: ${short(c)} por detrás → cardio suave (zona 2) si hay hueco.` }); }
+        if (['z45', 'vo2max'].includes(c.metric) && !ad.hiit) { ad.hiit = true; ad.notes.push({ k: 'hiit', t: `${g.title}: ${short(c)} por detrás → intervalos cortos si el cuerpo lo permite.` }); }
+        if (['strengthMin', 'leanMass'].includes(c.metric) && !ad.extra) { ad.extra = 'gym'; ad.notes.push({ k: 'extra', t: `${g.title}: ${short(c)} por detrás → sesión de fuerza extra si cabe.` }); }
+        if (c.metric === 'steps' && !ad.walk) { ad.walk = true; ad.notes.push({ k: 'walk', t: `${g.title}: pasos por debajo → paseo de 20 min.` }); }
+      }
+      continue;
+    }
     const pr = goalProgress(s, g, addDays(date, -1)); if (pr.state !== 'behind') continue;
     const a = g.auto;
     if (a.type === 'whoop') {
-      if (['sleepHours', 'sleepPerf', 'recovery', 'hrv', 'rhr'].includes(a.metric) && !ad.bedShift) { ad.bedShift = -30; ad.notes.push(`«${g.title}» va por detrás: hoy a dormir 30 min antes.`); }
+      if (['sleepHours', 'sleepPerf', 'recovery', 'hrv', 'rhr'].includes(a.metric) && !ad.bedShift) { ad.bedShift = -30; ad.notes.push({ k: 'bed', t: `«${g.title}» va por detrás: hoy a dormir 30 min antes.` }); }
       if (['recovery', 'hrv', 'rhr'].includes(a.metric)) ad.easy = true;
-      if (a.metric === 'strain') { ad.cardio = true; ad.notes.push(`«${g.title}» va por detrás: añado cardio suave si hay hueco.`); }
+      if (a.metric === 'strain') { ad.cardio = true; ad.notes.push({ k: 'cardio', t: `«${g.title}» va por detrás: añado cardio suave si hay hueco.` }); }
     } else if ((a.type === 'count' || a.type === 'streak') && String(a.prefix || a.id).startsWith('habit:')) {
-      ad.habits.add(String(a.prefix || a.id).slice(6)); ad.notes.push(`«${g.title}» va por detrás: hoy ese hábito es crítico.`);
-    } else if (a.type === 'count' && ['gym', 'run'].includes(a.prefix) && !ad.extra) { ad.extra = a.prefix; ad.notes.push(`«${g.title}» va por detrás: sesión extra si hay hueco.`); }
+      ad.habits.add(String(a.prefix || a.id).slice(6)); ad.notes.push({ k: 'habit', t: `«${g.title}» va por detrás: hoy ese hábito es crítico.` });
+    } else if (a.type === 'count' && ['gym', 'run'].includes(a.prefix) && !ad.extra) { ad.extra = a.prefix; ad.notes.push({ k: 'extra', t: `«${g.title}» va por detrás: sesión extra si hay hueco.` }); }
   }
   return ad;
 }
@@ -807,4 +862,33 @@ export function coachContext(s, n, ctx = {}) {
   const nl = s.nutrition?.log?.[n.date]; if (mod(s, 'nutrition')) L.push(`Nutrición hoy: ${nl?.length || 0} comidas, ${nl ? nl.reduce((t, x) => t + (Number(x.protein) || 0), 0) : 0} g proteína (objetivo ${s.nutrition?.targets?.protein || '—'}), agua ${s.nutrition?.water?.[n.date] || 0} ml.`);
   L.push(`Racha de días ≥80%: ${streakDays(s, n.date)}.`);
   return L.join('\n');
+}
+
+
+// ───────────────────────── sincronización entre dispositivos ─────────────────────────
+// Une dos copias del estado (p. ej. iPhone y Mac) sin perder lo hecho en ninguna.
+export function mergeStates(remote, local) {
+  if (!remote) return local; if (!local) return remote;
+  const out = structuredClone(local); const dead = { ...(remote.deleted || {}), ...(local.deleted || {}) }; out.deleted = dead;
+  const byId = (a = [], b = [], key = (x) => x.id) => { const m = new Map(); for (const x of a || []) m.set(key(x), x); for (const x of b || []) m.set(key(x), x); return [...m.values()].filter(x => !dead[key(x)]); };
+  out.tasks = byId(remote.tasks, local.tasks); out.goals = byId(remote.goals, local.goals); out.habits = byId(remote.habits, local.habits);
+  out.projects = byId(remote.projects, local.projects); out.recurring = byId(remote.recurring, local.recurring); out.factions = byId(remote.factions, local.factions);
+  out.excuses = byId(remote.excuses, local.excuses, x => x.key + x.at);
+  out.training = { ...(local.training || {}), routines: byId(remote.training?.routines, local.training?.routines), sessions: byId(remote.training?.sessions, local.training?.sessions, x => x.date + (x.routineId || '') + JSON.stringify(x.exercises).length) };
+  out.nutrition = { ...(local.nutrition || {}), meals: byId(remote.nutrition?.meals, local.nutrition?.meals), log: {}, water: { ...(remote.nutrition?.water || {}) } };
+  for (const [d, v] of Object.entries(local.nutrition?.water || {})) out.nutrition.water[d] = Math.max(v, out.nutrition.water[d] || 0);
+  for (const d of new Set([...Object.keys(remote.nutrition?.log || {}), ...Object.keys(local.nutrition?.log || {})])) out.nutrition.log[d] = byId(remote.nutrition?.log?.[d], local.nutrition?.log?.[d]);
+  out.log = {};
+  for (const d of new Set([...Object.keys(remote.log || {}), ...Object.keys(local.log || {})])) {
+    const r = remote.log?.[d] || {}, l = local.log?.[d] || {}; const blocks = { ...(r.blocks || {}) };
+    for (const [id, v] of Object.entries(l.blocks || {})) if (!blocks[id] || (v.at || 0) >= (blocks[id].at || 0)) blocks[id] = v;
+    for (const k of Object.keys(dead)) if (k.startsWith(`log:${d}:`)) delete blocks[k.slice(5 + d.length)];
+    out.log[d] = { ...r, ...l, blocks };
+  }
+  out.weeks = { ...(remote.weeks || {}) }; for (const [k, w] of Object.entries(local.weeks || {})) if (!out.weeks[k] || (w.at || 0) >= (out.weeks[k].at || 0)) out.weeks[k] = w;
+  out.reviews = { ...(remote.reviews || {}), ...(local.reviews || {}) };
+  out.metrics = {}; for (const m of new Set([...Object.keys(remote.metrics || {}), ...Object.keys(local.metrics || {})])) out.metrics[m] = byId(remote.metrics?.[m], local.metrics?.[m], x => x.date);
+  for (const k of ['extraBlocks', 'overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
+  out.updatedAt = Math.max(remote.updatedAt || 0, local.updatedAt || 0);
+  return out;
 }

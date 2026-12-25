@@ -13,11 +13,13 @@ export default async function handler(req, res) {
       return send(res, 200, { state: user?.state || null, whoop: user?.whoop || null, opensToday, ai: !!process.env.ANTHROPIC_API_KEY });
     }
     if (req.method === 'PUT' || req.method === 'POST') {
-      const { u, state } = await body(req);
+      const { u, state, base } = await body(req);
       if (!ID_RE.test(u || '') || !state?.profile) return send(res, 400, { error: 'Datos no válidos' });
       if (JSON.stringify(state).length > 2_000_000) return send(res, 413, { error: 'Demasiado grande' });
+      // otro dispositivo guardó algo después de lo último que vio este: devolvemos lo del servidor para unirlo
+      if (base != null) { const cur = await db.getUser(u); if (cur?.state?.updatedAt && cur.state.updatedAt > base) return send(res, 409, { state: cur.state }); }
       await db.saveState(u, state);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, updatedAt: state.updatedAt });
     }
     send(res, 405, { error: 'Método no permitido' });
   } catch (e) { send(res, 500, { error: e.message }); }
