@@ -1,4 +1,4 @@
--- Life OS 27 · tablas. Pega todo en Supabase → SQL Editor → Run.
+-- LifeOS 27 · tablas. Pega todo en Supabase → SQL Editor → Run.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 

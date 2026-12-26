@@ -1,4 +1,4 @@
-/* Life OS · sistema visual inspirado en iOS. Claro y oscuro, acento configurable, tipografía redondeada. */
+/* LifeOS · sistema visual inspirado en iOS. Claro y oscuro, acento configurable, tipografía redondeada. */
 :root, [data-theme="dark"] {
   --bg: #000; --card: #1C1C1E; --card2: #2C2C2E; --raised: #242426;
   --label: #FFFFFF; --label2: rgba(235,235,245,.6); --label3: rgba(235,235,245,.3); --label4: rgba(235,235,245,.16);
@@ -343,3 +343,5 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--labe
 .micbtn { position: absolute; right: 12px; bottom: 12px; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }
 .micbtn.rec { background: var(--red); animation: breathe 1.2s infinite; }
 .recdot { width: 16px; height: 16px; border-radius: 4px; background: #fff; }
+.sheet .row > .ico, .ico.big { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--c, #8E8E93); flex: none; margin-right: 10px; }
+.sheet .row > .ico svg { width: 19px; height: 19px; color: #fff; }

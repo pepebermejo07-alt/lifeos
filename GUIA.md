@@ -1,4 +1,4 @@
-# Life OS · Guía
+# LifeOS · Guía
 
 ## Cómo funciona (versión 2)
 
@@ -77,7 +77,7 @@ Todo queda en **cuentas tuyas** (GitHub, Supabase y Vercel, gratis para uso pers
 La app te da las dos URL exactas en **Ajustes → Atajos de iOS**. En el iPhone:
 
 1. App **Atajos → Automatización → + → App**.
-2. Elige las apps que quieres bloquear (Instagram, TikTok, X, YouTube… o todas menos Teléfono, Mensajes, Mapas y la propia Life OS).
+2. Elige las apps que quieres bloquear (Instagram, TikTok, X, YouTube… o todas menos Teléfono, Mensajes, Mapas y la propia LifeOS).
 3. Marca **Se abre** y **Ejecutar inmediatamente** (sin preguntar). Siguiente.
 4. Acción **Obtener contenido de URL** → pega la *URL de comprobación* (acaba en `&app=`; añade el nombre de la app, p. ej. `Instagram`).
 5. Acción **Si** → *Contenido de URL* **contiene** `LOCKED`.
@@ -107,6 +107,26 @@ Con Whoop conectado:
 - Si la recuperación sale **roja**, el entreno pasa a suave y duermes 15 min más.
 - Si te dormiste después de las 3:00, el día entra en **modo post-fiesta** automáticamente.
 
+## 7b. Otras apps (opcional, 2–10 min cada una)
+
+En **Ajustes → Conexiones** cada app tiene sus pasos dentro. Resumen:
+
+| Área | App | Qué necesitas | Qué hace en LifeOS |
+|---|---|---|---|
+| Idiomas | Duolingo | Tu usuario (perfil público) | Racha y XP diarios; marca solo tu hábito |
+| Lectura | Hardcover | Token de hardcover.app → Ajustes → API | Libros del año, páginas por semana |
+| Estudio | Toggl Track | API token del perfil | Horas reales por asignatura |
+| Investigación | Zotero | User ID + clave de solo lectura | Papers guardados por semana |
+| Proyectos | GitHub | Usuario (token opcional) | Commits por semana |
+| Entreno | Hevy (Pro) | API key | Fuerza y volumen; marca el gym |
+| Entreno | Strava | STRAVA_CLIENT_ID/SECRET en Vercel y suscripción | Km corriendo y en bici (el coach IA no los ve) |
+| Finanzas | Banco (Revolut…) | EB_APP_ID y EB_PRIVATE_KEY de Enable Banking en Vercel | Saldo y gasto diario, solo lectura, 90 días |
+| Inversión | Trading 212 | API key + secret de solo lectura | Valor de la cartera |
+| Cualquiera | Atajos | Nada | Gastos con Apple Pay, mindfulness de Salud… |
+
+Las claves van a tu servidor y se guardan en el Storage privado de tu Supabase (`conns/<tu ID>.json`); no vuelven al móvil.
+Con una app conectada, al crear un objetivo salen ideas con seguimiento automático, y un hábito puede marcarse solo.
+
 ## 8. Calendario de la universidad (opcional)
 
 Si Comillas, Google Calendar o Apple Calendar te dan un enlace `.ics` o `webcal://`, pégalo en **Ajustes → Calendario** y pulsa **Importar**. Los eventos que digan «examen» o «parcial» se convierten en exámenes con plan de estudio automático. Si no, añádelos con el **+** o en el cierre del día: «examen macro 12 mayo a las 10:00».
@@ -118,8 +138,8 @@ Si Comillas, Google Calendar o Apple Calendar te dan un enlace `.ics` o `webcal:
 CarPlay no admite apps web, pero **Siri sí funciona dentro de CarPlay**. En **Ajustes → Siri, CarPlay y pantalla de inicio** tienes las URL y los pasos para crear tres atajos en la app Atajos:
 
 - **«Oye Siri, qué me toca»**: te dice qué toca ahora y después, cómo vas, los críticos pendientes, si estás bloqueado y si tienes un examen en menos de 7 días.
-- **«Oye Siri, hecho en Life OS»**: marca el bloque en curso (o el último que acabó).
-- **«Oye Siri, apunta en Life OS»**: te pregunta «¿Qué apunto?» y dices «examen de conta el 15 de marzo a las 9».
+- **«Oye Siri, hecho en LifeOS»**: marca el bloque en curso (o el último que acabó).
+- **«Oye Siri, apunta en LifeOS»**: te pregunta «¿Qué apunto?» y dices «examen de conta el 15 de marzo a las 9».
 
 Los mismos atajos funcionan en el Apple Watch. Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → **Editar → Añadir widget → Atajos**.
 
@@ -143,10 +163,10 @@ Pásale tu enlace. Al abrirlo elige **Crear el mío desde cero**: cada persona r
 - **Exportar** guarda una copia JSON completa. Hazlo de vez en cuando.
 - Si el servidor falla, el bloqueo responde siempre «OK»: nunca te quedas sin móvil por un error.
 
-## De Life OS 27 a Life OS 28 (y siguientes)
+## De LifeOS 27 a LifeOS 28 (y siguientes)
 
 No hay que instalar nada nuevo. Es la misma app, con la misma dirección, el mismo icono y los mismos datos.
-- **Cambiar de año:** en diciembre, ve a **Ajustes → Datos → Nueva edición**. Life OS 27 se guarda con sus resultados en *Mi 2028 → Ediciones anteriores*. Mantienes historial, proyectos, ambiciones, hábitos, entreno y finanzas. Si quieres, repite tus objetivos a cero.
+- **Cambiar de año:** en diciembre, ve a **Ajustes → Datos → Nueva edición**. LifeOS 27 se guarda con sus resultados en *Mi 2028 → Ediciones anteriores*. Mantienes historial, proyectos, ambiciones, hábitos, entreno y finanzas. Si quieres, repite tus objetivos a cero.
 - **Mejoras y funciones nuevas:** se suben al mismo repositorio de GitHub. Vercel las publica solas y tus datos siguen en Supabase.
 
 ## Cambiar cosas más adelante

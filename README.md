@@ -1,4 +1,4 @@
-# Life OS
+# LifeOS
 
 Tu día minuto a minuto: facciones y módulos propios, planificación de la semana cada domingo, modo examen, avisos y bloqueo con Atajos, Whoop, entreno con historial, nutrición con fotos, evolución con gráficas, Wrapped y coach con IA.
 

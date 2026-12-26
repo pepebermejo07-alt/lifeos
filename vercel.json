@@ -1,11 +1,38 @@
 {
   "rewrites": [
-    { "source": "/api/whoop/:action", "destination": "/api/whoop?action=:action" }
+    {
+      "source": "/api/whoop/:action",
+      "destination": "/api/connect?p=whoop&a=:action"
+    },
+    {
+      "source": "/api/connect/:p/:a",
+      "destination": "/api/connect?p=:p&a=:a"
+    }
   ],
   "functions": {
-    "api/food.js": { "maxDuration": 30 }
+    "api/food.js": {
+      "maxDuration": 30
+    },
+    "api/tick.js": {
+      "maxDuration": 60
+    },
+    "api/connect.js": {
+      "maxDuration": 30
+    }
   },
   "headers": [
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] }
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
+    }
   ]
 }

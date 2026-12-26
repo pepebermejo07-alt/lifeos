@@ -1,4 +1,4 @@
-// Life OS · motor compartido (navegador y servidor). Sin dependencias.
+// LifeOS · motor compartido (navegador y servidor). Sin dependencias.
 // v2: todo lo define el usuario. El plan solo existe cuando la semana está planificada y aprobada.
 
 // ───────────────────────── catálogo ─────────────────────────
@@ -100,7 +100,28 @@ export const WHOOP_METRICS = {
   z13: { name: 'Zonas 1–3', unit: 'min/sem', dir: 'up', week: true }, z45: { name: 'Zonas 4–5', unit: 'min/sem', dir: 'up', week: true }, strengthMin: { name: 'Fuerza', unit: 'min/sem', dir: 'up', week: true },
   vo2max: { name: 'VO₂ máx', unit: 'ml/kg/min', dir: 'up', manual: true }, leanMass: { name: 'Masa magra', unit: '%', dir: 'up', manual: true },
   whoopAge: { name: 'WHOOP Age', unit: 'años', dir: 'down', manual: true }, pace: { name: 'Ritmo de envejecimiento', unit: 'x', dir: 'down', manual: true },
+  // otras apps (Ajustes → Conexiones) y Atajos. week: suma semanal · year: suma del año · last: último valor
+  duoXp: { name: 'XP de Duolingo', unit: 'XP/sem', dir: 'up', week: true, src: 'duolingo' }, duoStreak: { name: 'Racha de Duolingo', unit: 'días', dir: 'up', last: true, src: 'duolingo' },
+  pages: { name: 'Páginas leídas', unit: 'pág/sem', dir: 'up', week: true, src: 'hardcover' }, booksDone: { name: 'Libros terminados', unit: 'libros', dir: 'up', year: true, src: 'hardcover' },
+  studyMin: { name: 'Horas de estudio', unit: 'min/sem', dir: 'up', week: true, src: 'toggl' },
+  papers: { name: 'Papers guardados', unit: '/sem', dir: 'up', week: true, src: 'zotero' }, commits: { name: 'Commits', unit: '/sem', dir: 'up', week: true, src: 'github' },
+  gymVolume: { name: 'Volumen de fuerza', unit: 'kg/sem', dir: 'up', week: true, src: 'hevy' }, hevyMin: { name: 'Minutos de fuerza (Hevy)', unit: 'min/sem', dir: 'up', week: true, src: 'hevy' },
+  runKmW: { name: 'Km corriendo', unit: 'km/sem', dir: 'up', week: true, src: 'strava' }, rideKm: { name: 'Km en bici', unit: 'km/sem', dir: 'up', week: true, src: 'strava' },
+  spend: { name: 'Gasto', unit: '€/sem', dir: 'down', week: true, src: 'bank' }, income: { name: 'Ingresos', unit: '€/mes', dir: 'up', month: true, src: 'bank' }, balance: { name: 'Saldo en cuenta', unit: '€', dir: 'up', last: true, src: 'bank' },
+  portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'trading212' },
+  mindful: { name: 'Mindfulness', unit: 'min/sem', dir: 'up', week: true, src: 'atajos' }, spendCard: { name: 'Gasto con Apple Pay', unit: '€/sem', dir: 'down', week: true, src: 'atajos' },
 };
+export const METRICS = WHOOP_METRICS;
+export const SOURCES = { whoop: 'Whoop', duolingo: 'Duolingo', hardcover: 'Hardcover', toggl: 'Toggl Track', zotero: 'Zotero', github: 'GitHub', hevy: 'Hevy', strava: 'Strava', bank: 'Banco', trading212: 'Trading 212', atajos: 'Atajos de iPhone', manual: 'Lo apuntas tú' };
+export const srcOf = (k) => WHOOP_METRICS[k]?.manual ? 'manual' : (WHOOP_METRICS[k]?.src || 'whoop');
+// valor de una métrica para objetivos y widgets, según su tipo
+export function metricValue(metric, date, window = 7, ctx = {}) {
+  const m = WHOOP_METRICS[metric] || {}; const H = whoopOf(ctx)?.history || {};
+  if (m.week) return weekSum(metric, date, ctx);
+  if (m.year || m.month) { const from = m.year ? date.slice(0, 4) + '-01-01' : date.slice(0, 8) + '01'; let t = 0, any = false; for (const [d, v] of Object.entries(H)) if (d >= from && d <= date && v[metric] != null) { t += v[metric]; any = true; } return any ? Math.round(t * 10) / 10 : (Object.keys(H).length ? 0 : null); }
+  if (m.last) { const ds = Object.keys(H).filter(d => d <= date && H[d][metric] != null).sort(); return ds.length ? H[ds.at(-1)][metric] : null; }
+  return whoopValue(metric, date, window, ctx);
+}
 // Plantilla con los umbrales que tú diste para WHOOP Healthspan (puedes cambiarlos al crearla)
 export const HEALTHSPAN_TEMPLATE = { title: 'Máximo rejuvenecimiento · WHOOP Healthspan', components: [
   { metric: 'sleepConsistency', target: 85 }, { metric: 'sleepHours', target: 7.5, max: 8.5 }, { metric: 'z13', target: 150 }, { metric: 'z45', target: 25 },
@@ -108,7 +129,8 @@ export const HEALTHSPAN_TEMPLATE = { title: 'Máximo rejuvenecimiento · WHOOP H
 export function manualValue(s, metric, date) { const l = (s.metrics?.[metric] || []).filter(x => x.date <= date).sort((a, b) => a.date.localeCompare(b.date)); return l.length ? l.at(-1).value : null; }
 export function weekSum(metric, date, ctx = {}) {
   const H = whoopOf(ctx)?.history || {}; const mon = mondayOf(date); let sum = 0, any = false;
-  for (let d = mon; d <= date; d = addDays(d, 1)) if (H[d]?.[metric] != null) { sum += H[d][metric]; any = true; }
+  const val = (d) => metric === 'strengthMin' && H[d]?.hevyMin != null ? Math.max(H[d].strengthMin || 0, H[d].hevyMin) : H[d]?.[metric];
+  for (let d = mon; d <= date; d = addDays(d, 1)) if (val(d) != null) { sum += val(d); any = true; }
   return any ? Math.round(sum) : 0;
 }
 export function weekAvg(metric, date, weeks = 4, ctx = {}) {
@@ -125,7 +147,7 @@ export function componentStatus(s, c, date, ctx = {}) {
     const pacingBehind = elapsed >= 3 && week < expected * .8;
     return { ...c, name: m.name, unit: m.unit, value: avg ?? week, week, expected, state: avg == null && !week ? 'nodata' : (meets(avg ?? week) && !pacingBehind) ? 'ok' : 'behind', pacingBehind, down };
   }
-  const v = whoopValue(c.metric, date, c.window || 30, ctx);
+  const v = (m.last || m.year || m.month) ? metricValue(c.metric, date, 7, ctx) : whoopValue(c.metric, date, c.window || 30, ctx);
   return { ...c, name: m.name, unit: m.unit, value: v, state: v == null ? 'nodata' : meets(v) ? 'ok' : 'behind', down };
 }
 export function whoopValue(metric, date, window = 7, ctx = {}) {
@@ -542,7 +564,7 @@ export function notificationsFor(s, plan, ctx = {}) {
   const d = plan.date;
   if (plan.unplanned) {
     const at = isoDow(d) === 7 ? planningAt(s) : hm('10:00');
-    return [{ key: `${d}:plan`, at, title: 'Planifica tu semana', body: coach(s, 'plan', {}, d), url: '#/plan' }, { key: `${d}:plan2`, at: at + 120, title: 'Semana sin planificar', body: 'Sin plan no hay Life OS. Son 3 minutos.', url: '#/plan' }];
+    return [{ key: `${d}:plan`, at, title: 'Planifica tu semana', body: coach(s, 'plan', {}, d), url: '#/plan' }, { key: `${d}:plan2`, at: at + 120, title: 'Semana sin planificar', body: 'Sin plan no hay LifeOS. Son 3 minutos.', url: '#/plan' }];
   }
   const N = s.settings?.notify || {}; const intensity = N.intensity || 'constante';
   const after = N.reminderAfter ?? 15, repeat = N.repeatAfter ?? 25;
@@ -614,8 +636,16 @@ export function goalProgress(s, g, today) {
     const met = comps.filter(c => c.state === 'ok').length, known = comps.filter(c => c.state !== 'nodata').length;
     return { current: met, target: comps.length, pct: comps.length ? Math.round(met / comps.length * 100) : 0, composite: comps, state: !known ? 'nodata' : met === comps.length ? 'ok' : 'behind' };
   }
+  else if (a?.type === 'whoop' && (WHOOP_METRICS[a.metric]?.year || WHOOP_METRICS[a.metric]?.last || WHOOP_METRICS[a.metric]?.month)) {
+    current = metricValue(a.metric, today, 7) ?? 0; // acumulados (libros del año, cartera…): usan el ritmo por fecha de abajo
+  }
   else if (a?.type === 'whoop') {
-    current = whoopValue(a.metric, today, a.window || 7);
+    current = WHOOP_METRICS[a.metric]?.week ? metricValue(a.metric, today) : whoopValue(a.metric, today, a.window || 7);
+    if (WHOOP_METRICS[a.metric]?.week && current != null) { // semanales: comparamos con lo que tocaría a estas alturas de semana
+      const down = (a.dir || WHOOP_METRICS[a.metric]?.dir) === 'down'; const exp = Math.round(target * isoDow(today) / 7);
+      const pct = down ? (current <= target ? 100 : Math.round(target / current * 100)) : Math.min(100, Math.round(current / (target || 1) * 100));
+      return { current, target, pct, whoop: true, week: true, expected: exp, down, state: down ? (current <= exp ? 'ok' : 'behind') : isoDow(today) < 3 || current >= exp * .85 ? 'ok' : 'behind' };
+    }
     const down = (a.dir || WHOOP_METRICS[a.metric]?.dir) === 'down';
     if (current == null) return { current: null, target, pct: 0, whoop: true, down, state: 'nodata' };
     const pct = down ? Math.min(100, Math.round(target / current * 100)) : Math.min(100, Math.round(current / (target || 1) * 100));
@@ -733,8 +763,8 @@ export function applyWhoopWorkouts(s, whoop) {
 }
 export function voiceNow(s, n, ctx = {}) {
   const p = buildDay(s, n.date, ctx);
-  if (p.paused) return startDate(s) && s.setupDone ? `Life OS empieza el ${prettyDate(startDate(s))}.` : 'Life OS aún no está preparado. Ábrelo y termina el asistente.';
-  if (p.unplanned) return 'Aún no has planificado esta semana. Abre Life OS y dime cómo se presenta.';
+  if (p.paused) return startDate(s) && s.setupDone ? `LifeOS empieza el ${prettyDate(startDate(s))}.` : 'LifeOS aún no está preparado. Ábrelo y termina el asistente.';
+  if (p.unplanned) return 'Aún no has planificado esta semana. Abre LifeOS y dime cómo se presenta.';
   const { cur, next } = currentBlock(p, n.min); const pr = dayProgress(s, p);
   let t = `Son las ${fmt(n.min)}. `;
   t += cur ? `Ahora toca ${cur.title}, hasta las ${fmt(cur.end)}${isDoneLike(cur.status) ? ', y ya está hecho' : ''}. ` : 'Ahora tienes un hueco libre. ';
@@ -852,7 +882,7 @@ export function periodList(s, today) {
 // ───────────────────────── contexto para el coach ─────────────────────────
 export function coachContext(s, n, ctx = {}) {
   const p = buildDay(s, n.date, ctx); const L = [];
-  L.push(`Usuario: ${s.profile?.name || '—'}. Hoy es ${prettyDate(n.date)}, son las ${fmt(n.min)}. Life OS ${s.edition}.`);
+  L.push(`Usuario: ${s.profile?.name || '—'}. Hoy es ${prettyDate(n.date)}, son las ${fmt(n.min)}. LifeOS ${s.edition}.`);
   L.push(`Facciones: ${(s.factions || []).map(f => `${f.name} (id ${f.id})`).join(', ') || '—'}. Módulos activos: ${Object.keys(MODULES).filter(k => mod(s, k)).join(', ')}.`);
   if (p.paused) L.push(`La app está en pausa hasta ${startDate(s) || 'sin fecha'}.`);
   else if (p.unplanned) L.push('La semana actual NO está planificada.');
@@ -866,6 +896,7 @@ export function coachContext(s, n, ctx = {}) {
   const tasks = (s.tasks || []).filter(t => !t.done && t.date && diffDays(t.date, n.date) <= 21 && t.date >= n.date);
   if (tasks.length) L.push(`Próximos exámenes/entregas: ${tasks.map(t => `${t.type} ${t.subject || t.title} el ${t.date}${t.time ? ' ' + t.time : ''}`).join('; ')}.`);
   if ((s.goals || []).length) L.push(`Objetivos: ${s.goals.map(g => { const pr = goalProgress(s, g, n.date); return `${g.title} ${pr.current ?? '—'}/${pr.target}${pr.expected != null ? ` (debería ir por ${pr.expected})` : ''}${pr.state === 'behind' ? ' [POR DETRÁS]' : ''}`; }).join('; ')}.`);
+  L.push(...extSummary(ctx, n.date));
   const H = whoopOf(ctx)?.history; if (H) L.push(`Whoop 7 días: sueño ${whoopValue('sleepHours', n.date, 7, ctx) ?? '—'} h, recuperación ${whoopValue('recovery', n.date, 7, ctx) ?? '—'} %, VFC ${whoopValue('hrv', n.date, 7, ctx) ?? '—'} ms, esfuerzo ${whoopValue('strain', n.date, 7, ctx) ?? '—'}.`);
   if (ctx.whoop?.recovery) L.push(`Whoop: recuperación ${ctx.whoop.recovery.score}% (${ctx.whoop.recovery.date}), sueño ${ctx.whoop.sleep?.hours ?? '?'} h.`);
   const nl = s.nutrition?.log?.[n.date]; if (mod(s, 'nutrition')) L.push(`Nutrición hoy: ${nl?.length || 0} comidas, ${nl ? nl.reduce((t, x) => t + (Number(x.protein) || 0), 0) : 0} g proteína (objetivo ${s.nutrition?.targets?.protein || '—'}), agua ${s.nutrition?.water?.[n.date] || 0} ml.`);
@@ -911,4 +942,38 @@ export function applyExcuse(s, n, text, reasons) {
   if (!list.length) return 'No hay nada que justificar ahora mismo.';
   for (const r of list) { s.excuses.push({ key: r.key, text, at, until: r.temp ? until : null, via: 'voz' }); if (r.blockId && !r.focus) setBlock(s, n.date, r.blockId, 'excused', { excuse: text }); }
   return `Justificado: ${list.map(r => r.title).join(', ')}. ${list.some(r => r.temp) ? `Desbloqueado ${L.excuseMinutes || 90} minutos.` : 'Desbloqueado.'} Lo verás en el balance del domingo.`;
+}
+
+
+// Datos de otras apps aplicados al día: entrenos de Hevy/Strava marcan el bloque, y los hábitos
+// enlazados a una métrica (p. ej. Duolingo ≥ 1 XP) se marcan solos.
+export function applyExt(s, whoop, n) {
+  let changed = false; const ext = whoop?.ext || {}; const H = whoop?.history || {};
+  if (mod(s, 'training')) for (const w of [...(ext.hevy?.workouts || []), ...(ext.strava?.workouts || [])]) {
+    const isRun = RUN_RE.test(w.sport || ''); const key = `${isRun ? 'run' : 'gym'}:${w.id}`;
+    if (s.log?.[w.date]?.blocks?.[key]) continue;
+    if (Object.values(s.log?.[w.date]?.blocks || {}).some(x => x.source === 'whoop' && Math.abs((x.startMin ?? -999) - w.startMin) < 45)) { setBlock(s, w.date, key, 'linked', { source: w.id.split('-')[0], sport: w.sport, startMin: w.startMin, volume: w.volume, km: w.km }); changed = true; continue; }
+    const b = buildDay(s, w.date, {}).blocks.find(b => !isDoneLike(b.status) && (isRun ? b.kind === 'run' : ['gym', 'workout'].includes(b.kind)));
+    const info = { source: w.id.split('-')[0], sport: w.sport, startMin: w.startMin, volume: w.volume, km: w.km, min: w.min };
+    if (b) { setBlock(s, w.date, b.id, 'done', info); setBlock(s, w.date, key, 'linked', info); } else setBlock(s, w.date, key, 'done', { ...info, extra: true });
+    changed = true;
+  }
+  if (n && mod(s, 'habits')) for (const h of s.habits || []) {
+    if (!h.link?.metric) continue; const v = H[n.date]?.[h.link.metric]; const id = `habit:${h.id}`;
+    if (v != null && v >= (h.link.min ?? 1) && !isDoneLike(s.log?.[n.date]?.blocks?.[id]?.status)) { setBlock(s, n.date, id, 'done', { source: srcOf(h.link.metric), auto: true }); changed = true; }
+  }
+  return changed;
+}
+// resumen de otras apps para el coach (Strava queda fuera: sus condiciones prohíben pasarlo a una IA)
+export function extSummary(ctx, date) {
+  const x = whoopOf(ctx)?.ext || {}; const L = [];
+  if (x.duolingo?.ok) L.push(`Duolingo: racha ${x.duolingo.streak}, ${x.duolingo.today ? 'hecho hoy' : 'sin hacer hoy'}.`);
+  if (x.hardcover?.ok) L.push(`Lectura: ${x.hardcover.year} ${x.hardcover.year === 1 ? "libro" : "libros"} este año; leyendo ${(x.hardcover.reading || []).map(b => `${b.title}${b.pct != null ? ' ' + b.pct + '%' : ''}`).join(', ') || 'nada'}; ${metricValue('pages', date, 7, ctx)} páginas esta semana.`);
+  if (x.toggl?.ok) L.push(`Estudio (Toggl) esta semana: ${Math.round(metricValue('studyMin', date, 7, ctx) / 6) / 10} h · ${Object.entries(x.toggl.week || {}).slice(0, 4).map(([k, v]) => `${k} ${Math.round(v / 6) / 10} h`).join(', ')}.`);
+  if (x.zotero?.ok) L.push(`Investigación (Zotero): ${metricValue('papers', date, 7, ctx)} papers guardados esta semana, ${x.zotero.total} en total.`);
+  if (x.github?.ok) L.push(`GitHub: ${metricValue('commits', date, 7, ctx)} commits esta semana.`);
+  if (x.hevy?.ok && x.hevy.last) L.push(`Último entreno en Hevy: ${x.hevy.last.sport} el ${x.hevy.last.date}, ${x.hevy.last.volume} kg de volumen.`);
+  if (x.bank?.ok) L.push(`Banco: saldo ${x.bank.balance} €, gasto 7 días ${x.bank.week} €.`);
+  if (x.trading212?.ok && x.trading212.total != null) L.push(`Cartera Trading 212: ${Math.round(x.trading212.total)} €${x.trading212.ppl != null ? ` (${x.trading212.ppl >= 0 ? '+' : ''}${Math.round(x.trading212.ppl)} €)` : ''}.`);
+  return L;
 }

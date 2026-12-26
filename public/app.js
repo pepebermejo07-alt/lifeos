@@ -49,7 +49,7 @@ async function pullState() {
     else if (S && (!r.state || (S.updatedAt || 0) > (r.state.updatedAt || 0))) { if (r.state) setVer(r.state.updatedAt); pushState(); }
     else if (r.state) setVer(r.state.updatedAt);
     migrate();
-    if (S?.version === 2 && SERVER.whoop && E.applyWhoopWorkouts(S, SERVER.whoop)) save(false);
+    if (S?.version === 2 && SERVER.whoop && (E.applyWhoopWorkouts(S, SERVER.whoop) | E.applyExt(S, SERVER.whoop, now()))) save(false);
   } catch { SERVER.online = false; }
   pulled = true; draw();
 }
@@ -90,6 +90,9 @@ const fn = (id) => id ? E.fName(S, id) : '';
 const ED = () => S?.edition || 2027;
 const ic = (p, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I = {
+  book: ic('<path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M4 20.5A2.5 2.5 0 016.5 18H20v3H6.5"/>'),
+  coin: ic('<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.8-1.5-1.3-2.8-1.3-1.7 0-2.8.8-2.8 2 0 2.9 5.8 1.5 5.8 4.3 0 1.2-1.2 2-2.9 2-1.4 0-2.5-.5-3-1.4M12 6.3v1.6M12 16.2v1.6"/>'),
+  cap: ic('<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.2c1.5 1.3 3.4 2 5.5 2s4-.7 5.5-2v-4.2M21.5 9.5v5"/>'),
   today: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   week: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
   year: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>'),
@@ -181,7 +184,7 @@ function viewHoy() {
   let h = header(E.prettyDate(d), isToday ? `${greet(n.min % 1440)}${first() ? ', ' + first() : ''}` : (d > n.date ? 'Plan' : 'Registro'));
   if (p.paused) {
     const sd = E.startDate(S); const left = sd ? E.diffDays(sd, n.date) : 0;
-    h += `<div class="card fade-in"><div class="kicker">${svgS(I.flag, 14)} Life OS ${String(ED()).slice(2)}</div><h2 style="font-size:24px;margin:10px 0 6px">${sd ? `Empieza el ${E.prettyDate(sd)}` : 'Aún no has elegido fecha de inicio'}</h2>
+    h += `<div class="card fade-in"><div class="kicker">${svgS(I.flag, 14)} LifeOS ${String(ED()).slice(2)}</div><h2 style="font-size:24px;margin:10px 0 6px">${sd ? `Empieza el ${E.prettyDate(sd)}` : 'Aún no has elegido fecha de inicio'}</h2>
       <div class="sub">${sd ? `Faltan ${left} día${left === 1 ? '' : 's'}. ` : ''}Hasta entonces no hay plan, ni avisos, ni bloqueos. Ese domingo te preguntaré cómo se presenta la semana y montaremos el plan contigo.</div>
       ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
     return h;
@@ -242,7 +245,7 @@ function itemRow(b, d, nowMin, opts = {}) {
     : b.checkable ? `<button class="check ${done ? (st === 'excused' ? 'ex' : 'on') : ''}" data-a="${b.kind === 'plan' ? 'goplan' : 'done'}" data-id="${b.id}" data-d="${d}" aria-label="Marcar">${st === 'done' ? I.check.replace('currentColor', '#fff') : ''}</button>` : '<span></span>';
   return `<div class="${cls}" style="--c:${fc(b.faction)}" ${opts.edit ? '' : `data-a="expand" data-id="${b.id}" data-d="${d}"`}>
     <div class="t">${E.fmt(b.start)}<small>${b.end - b.start >= 10 ? E.fmt(b.end) : ''}</small></div><div class="stripe"></div>
-    <div class="grow"><div class="name">${esc(b.title)}${b.critical && !done ? '<span class="tag">Crítico</span>' : ''}${st === 'excused' ? '<span class="tag y">Justificado</span>' : ''}${st === 'done' && S.log?.[d]?.blocks?.[b.id]?.source === 'whoop' ? '<span class="tag g">Whoop</span>' : ''}</div>${b.detail && !open ? `<div class="det ellipsis">${esc(b.detail)}</div>` : ''}</div>${right}
+    <div class="grow"><div class="name">${esc(b.title)}${b.critical && !done ? '<span class="tag">Crítico</span>' : ''}${st === 'excused' ? '<span class="tag y">Justificado</span>' : ''}${st === 'done' && S.log?.[d]?.blocks?.[b.id]?.source ? `<span class="tag g">${E.SOURCES[S.log[d].blocks[b.id].source] || 'Auto'}</span>` : ''}</div>${b.detail && !open ? `<div class="det ellipsis">${esc(b.detail)}</div>` : ''}</div>${right}
     ${open ? `<div class="expand">${items.length > 2 ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(b.detail || '')}
       <div class="btns" style="margin-top:8px">${b.checkable && !done && b.kind !== 'plan' ? `<button class="btn sm" data-a="excuse-block" data-id="${b.id}" data-d="${d}">Justificar</button>` : ''}${b.kind === 'gym' && E.mod(S, 'training') ? `<button class="btn sm tint" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm tint" data-a="meal-add" data-m="${esc(b.title)}">Registrar comida</button>` : ''}${b.url ? `<a class="btn sm" href="${esc(b.url)}">Abrir</a>` : ''}${b.projectId ? `<button class="btn sm" data-a="proj-log" data-id="${b.projectId}">Registrar avance</button>` : ''}</div></div>` : ''}</div>`;
 }
@@ -343,7 +346,7 @@ function viewPlan() {
 // ───────── AÑO ─────────
 function viewAno() {
   const n = now(); const yp = Math.max(0, Math.min(100, Math.round(E.diffDays(n.date, `${ED()}-01-01`) / 365 * 100)));
-  let h = header(`Life OS ${String(ED()).slice(2)} · ${yp}% del año`, `Mi ${ED()}`);
+  let h = header(`LifeOS ${String(ED()).slice(2)} · ${yp}% del año`, `Mi ${ED()}`);
   if (E.isActive(S, n.date) || Object.keys(S.weeks || {}).length) h += `<div class="card"><div class="wh">${svgS(I.cal, 14)}<span>${ED()} en días</span><span class="right">${yp}%</span></div><div style="margin-top:10px">${yearInDays(n)}</div></div>` + lifeWheel(n);
   h += `<div class="section">Objetivos <button class="btn sm tint" data-a="goal-new">Añadir</button></div>`;
   const gs = S.goals || [];
@@ -354,9 +357,9 @@ function viewAno() {
     h += `<div class="sub" style="margin:14px 6px 8px;font-weight:700;color:${fid ? fc(fid) : 'var(--label2)'}">${fid ? esc(fn(fid)) : 'Sin facción'}</div><div class="list">`;
     for (const g of list) { const pr = E.goalProgress(S, g, n.date);
       if (pr.composite) { h += compositeCard(g, pr); continue; }
-      if (pr.whoop) { h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="row"><div class="grow"><b style="font-size:17px">${esc(g.title)}</b><div class="sub">${E.WHOOP_METRICS[g.auto.metric]?.name} · media ${g.auto.window || 7} días · Whoop</div>${stateChip(pr)}</div>${gauge(pr, g)}</div><div class="btns" style="margin-top:6px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; continue; }
+      if (pr.whoop) { h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="row"><div class="grow"><b style="font-size:17px">${esc(g.title)}</b><div class="sub">${E.WHOOP_METRICS[g.auto.metric]?.name} · ${pr.week ? 'esta semana' : 'media ' + (g.auto.window || 7) + ' días'} · ${E.SOURCES[E.srcOf(g.auto.metric)]}</div>${stateChip(pr)}</div>${gauge(pr, g)}</div><div class="btns" style="margin-top:6px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; continue; }
       h += `<div class="goal" style="--c:${fc(g.faction)}"><div class="top"><b>${esc(g.title)}</b><span>${String(pr.current).replace('.', ',')} / ${String(pr.target).replace('.', ',')} ${esc(g.unit || '')}</span></div><div class="bar"><i style="width:${pr.pct}%"></i></div>${pr.expected != null && pr.state !== 'done' ? `<div class="row tiny" style="margin-top:6px"><span>A estas alturas deberías ir por ${String(pr.expected).replace('.', ',')}</span><span class="right">${stateChip(pr, true)}</span></div>` : ''}
-        <div class="btns" style="margin-top:10px">${g.auto ? `<span class="tiny" style="align-self:center">Automático</span>` : `<button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="-1">−</button><button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="1">+</button><button class="btn sm" data-a="goal-set" data-id="${g.id}">Valor</button>`}<button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; }
+        <div class="btns" style="margin-top:10px">${g.auto ? `<span class="tiny" style="align-self:center">Automático${g.auto.type === 'whoop' ? ' · ' + E.SOURCES[E.srcOf(g.auto.metric)] : ''}</span>` : `<button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="-1">−</button><button class="btn sm" data-a="goal-inc" data-id="${g.id}" data-v="1">+</button><button class="btn sm" data-a="goal-set" data-id="${g.id}">Valor</button>`}<button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`; }
     h += `</div>`;
   }
   const ms = E.allMilestones(S).filter(m => !m.done).sort((a, b) => (a.due || '').localeCompare(b.due || '')).slice(0, 10);
@@ -395,7 +398,7 @@ function viewAno() {
   h += `<div class="section">Ambiciones <button class="btn sm tint" data-a="amb-add">Añadir</button></div>`;
   h += (S.ambitions || []).length ? `<div class="list">${S.ambitions.map((a, i) => `<div class="li"><span class="muted">✦</span><div class="grow">${esc(a)}</div><button class="btn sm" data-a="amb-del" data-i="${i}">✕</button></div>`).join('')}</div>` : `<div class="card empty">Las ambiciones marcan la dirección; los proyectos son cómo llegas.</div>`;
   const arch = Object.entries(S.archive || {});
-  if (arch.length) h += `<div class="section">Ediciones anteriores</div><div class="list">${arch.map(([y, a]) => `<div class="li"><span class="badge">Life OS ${String(y).slice(2)}</span><div class="grow">${(a.goals || []).filter(g => g.final?.pct >= 100).length}/${(a.goals || []).length} objetivos cumplidos</div></div>`).join('')}</div>`;
+  if (arch.length) h += `<div class="section">Ediciones anteriores</div><div class="list">${arch.map(([y, a]) => `<div class="li"><span class="badge">LifeOS ${String(y).slice(2)}</span><div class="grow">${(a.goals || []).filter(g => g.final?.pct >= 100).length}/${(a.goals || []).length} objetivos cumplidos</div></div>`).join('')}</div>`;
   return h;
 }
 
@@ -430,7 +433,7 @@ function viewEntreno() {
   if (Object.keys(best).length) h += `<div class="section">Mejores marcas</div><div class="list">${Object.entries(best).slice(0, 12).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><span class="val num"><b style="color:var(--label)">${v.kg} kg</b> × ${v.reps}</span></div>`).join('')}</div>`;
   const hist = [];
   for (const s of T.sessions || []) hist.push({ date: s.date, title: s.routine || 'Sesión', sub: `${s.exercises.length} ejercicios · ${Math.round(s.exercises.reduce((t, e) => t + e.sets.reduce((a, x) => a + (Number(x.kg) || 0) * (Number(x.reps) || 0), 0), 0)).toLocaleString('es')} kg de volumen` });
-  for (const [d, v] of Object.entries(S.log || {})) for (const [id, x] of Object.entries(v.blocks || {})) if (id.includes(':whoop:')) hist.push({ date: d, title: (x.sport || 'Entreno').replace(/-/g, ' '), sub: `Whoop${x.strain != null ? ' · esfuerzo ' + Number(x.strain).toFixed(1).replace('.', ',') : ''}` });
+  for (const [d, v] of Object.entries(S.log || {})) for (const [id, x] of Object.entries(v.blocks || {})) if (/:(hevy|strava)-/.test(id)) hist.push({ date: d, title: (x.sport || 'Entreno'), sub: `${x.source === 'hevy' ? 'Hevy' : 'Strava'}${x.volume ? ' · ' + x.volume.toLocaleString('es-ES') + ' kg' : ''}${x.km ? ' · ' + String(x.km).replace('.', ',') + ' km' : ''}` }); else if (id.includes(':whoop:')) hist.push({ date: d, title: (x.sport || 'Entreno').replace(/-/g, ' '), sub: `Whoop${x.strain != null ? ' · esfuerzo ' + Number(x.strain).toFixed(1).replace('.', ',') : ''}` });
   hist.sort((a, b) => b.date.localeCompare(a.date));
   h += `<div class="section">Historial</div><div class="list">${hist.length ? hist.slice(0, 25).map(x => `<div class="li"><div class="grow"><div style="font-weight:600;text-transform:capitalize">${esc(x.title)}</div><div class="sub">${esc(x.sub)}</div></div><span class="val">${E.prettyDate(x.date, { dow: false })}</span></div>`).join('') : '<div class="empty">Tus sesiones y los entrenos de Whoop aparecerán aquí.</div>'}</div>`;
   return h;
@@ -463,7 +466,7 @@ function viewSueno() {
 // ───────── AJUSTES ─────────
 function viewAjustes() {
   ensureWidgets(); const base = location.origin; const A = S.appearance;
-  let h = header('Life OS ' + String(ED()).slice(2), 'Ajustes');
+  let h = header('LifeOS ' + String(ED()).slice(2), 'Ajustes');
   if (!S.setupDone) h += `<button class="banner info" data-go="setup">${svgS(I.flag, 22)}<div class="grow"><b>Preparar ${ED()}</b><br>Termina el asistente de inicio.</div><span class="muted">›</span></button>`;
   h += `<div class="section">Apariencia</div><div class="list"><div class="li"><div class="grow"><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, l]) => `<button class="${(A.theme || 'auto') === k ? 'on' : ''}" data-a="theme" data-v="${k}">${l}</button>`).join('')}</div></div></div>
     <div class="li"><div class="grow"><div class="sub" style="margin-bottom:10px">Color de acento</div><div class="swatches">${Object.entries(E.ACCENTS).map(([k, c]) => `<button class="swatch ${A.accent === c ? 'on' : ''}" style="--c:${c}" title="${k}" data-a="accent" data-v="${c}"></button>`).join('')}</div></div></div></div>
@@ -505,20 +508,27 @@ function viewAjustes() {
       <div class="tiny" style="margin-top:8px">Pon el límite diario en Bloqueo → Minutos de pantalla al día.</div></div>
     <div class="card"><div class="wh">${svgS(I.mic, 14)}<span>3 · Siri (también en CarPlay y el Watch)</span></div><div class="sub" style="margin-top:6px">Crea un atajo por frase. El nombre del atajo es lo que le dices a Siri.</div>
       <div class="list" style="margin-top:12px">
-      <div class="li"><div class="grow"><b>«Justifica en Life OS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL (esta URL + el texto) → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}excuse&text=">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Justifica en LifeOS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL (esta URL + el texto) → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}excuse&text=">Copiar</button></div>
       <div class="li"><div class="grow"><b>«Qué me toca»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}now">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Hecho en Life OS»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}done">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Apunta en Life OS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}add&text=">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Hecho en LifeOS»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}done">Copiar</button></div>
+      <div class="li"><div class="grow"><b>«Apunta en LifeOS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}add&text=">Copiar</button></div>
       <div class="li"><div class="grow"><b>«Cuánto móvil llevo»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}usage">Copiar</button></div></div>
-      <div class="tiny" style="margin-top:10px">Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → Editar → Añadir widget → Atajos.</div></div>`;
-  h += `<div class="section">Conexiones</div><div class="list">${li(I.heart, '#30D158', `Whoop<div class="sub">${SERVER.whoop ? 'Conectado' : 'Recuperación, sueño y entrenos'}</div>`, `<a class="btn sm" href="/api/whoop/login?u=${UID}">${SERVER.whoop ? 'Reconectar' : 'Conectar'}</a>`)}
+      <div class="tiny" style="margin-top:10px">Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → Editar → Añadir widget → Atajos.</div></div>
+    <div class="card"><div class="wh">${svgS(I.coin, 14)}<span>4 · Datos automáticos con Atajos</span></div><div class="sub" style="margin-top:6px">Para lo que no tiene API: Atajos manda el dato a LifeOS solo.</div><ol class="howto">
+      ${step('Gasto con tarjeta', 'Automatización → <b>Transacción</b> (Wallet) → tus tarjetas → Ejecutar inmediatamente. Acción: Obtener contenido de URL con la URL de abajo, poniendo <i>Importe</i> en v y <i>Comercio</i> en note.')}
+      ${step('Mindfulness (Salud)', 'Automatización diaria a las 23:00 → Buscar muestras de salud (Minutos de atención plena, hoy) → Calcular estadísticas (suma) → URL con <code>k=mindful</code>.')}
+      ${step('Cualquier otra cosa', 'Cambia <code>k</code> por la métrica: duoXp, pages, studyMin, papers, spend, balance, portfolio…')}</ol>
+      ${copyRow('URL de gasto', `${vu}log&k=spendCard&v=IMPORTE&note=COMERCIO`)}${copyRow('URL de mindfulness', `${vu}log&k=mindful&v=MINUTOS`)}</div>`;
+  const byArea = {}; for (const C of CONNS) (byArea[C.area] ??= []).push(C);
+  h += `<div class="section">Conexiones <small>${CONNS.filter(C => connStatus(C.p)).length + (SERVER.whoop?.updatedAt ? 1 : 0)} conectadas</small></div><div class="list">${li(I.heart, '#30D158', `Whoop<div class="sub">${SERVER.whoop?.updatedAt ? 'Recuperación, sueño y entrenos · ' + ago(SERVER.whoop.updatedAt) : 'Recuperación, sueño y entrenos'}</div>`, `<a class="btn sm" href="/api/whoop/login?u=${UID}">${SERVER.whoop?.updatedAt ? 'Reconectar' : 'Conectar'}</a>`)}
+    ${CONNS.map(C => { const st = connStatus(C.p); return `<div class="li tap" data-a="conn" data-id="${C.p}"><span class="ico" style="--c:${C.c}">${svgS(I[C.icon], 16)}</span><div class="grow">${E.SOURCES[C.p]} <span class="tiny">· ${C.area}</span><div class="sub ellipsis" ${st?.bad ? 'style="color:var(--red)"' : ''}>${st ? esc(st.t) : esc(C.what)}</div></div><span class="btn sm">${st ? (st.bad ? 'Revisar' : 'Ver') : 'Conectar'}</span></div>`; }).join('')}
     ${li(I.cal, '#FF3B30', 'Calendario (.ics)', bind('calendar.icsUrl', 'url', 'placeholder="webcal://…"'))}<div class="li"><div class="grow sub">${(S.calendar?.events || []).length} eventos importados</div><button class="btn sm" data-a="ics">Importar</button></div>
     ${li(I.spark, '#BF5AF2', `IA para fotos de comida<div class="sub">${SERVER.ai ? 'Activada' : 'Añade ANTHROPIC_API_KEY en Vercel y vuelve a publicar'}</div>`, '')}</div>`;
   h += `<div class="section">Datos</div><div class="list">${li(I.data, '#8E8E93', `Tu ID<div class="sub" style="font-family:ui-monospace,monospace">${UID}</div>`, `<button class="btn sm" data-a="copy" data-v="${UID}">Copiar</button>`)}
     ${li(I.link, '#8E8E93', 'Vincular otro dispositivo', `<button class="btn sm" data-a="link">Usar ID</button>`)}${li(I.data, '#8E8E93', 'Exportar copia', `<button class="btn sm" data-a="export">Exportar</button>`)}${li(I.data, '#8E8E93', 'Importar copia', `<button class="btn sm" data-a="import">Importar</button>`)}
-    ${li(I.flag, '#5E5CE6', 'Asistente de inicio', `<button class="btn sm" data-a="setup-open">Abrir</button>`)}${li(I.spark, '#5E5CE6', `Nueva edición<div class="sub">Cerrar Life OS ${String(ED()).slice(2)} y empezar ${String(ED() + 1).slice(2)}</div>`, `<button class="btn sm" data-a="edition">Empezar</button>`)}
+    ${li(I.flag, '#5E5CE6', 'Asistente de inicio', `<button class="btn sm" data-a="setup-open">Abrir</button>`)}${li(I.spark, '#5E5CE6', `Nueva edición<div class="sub">Cerrar LifeOS ${String(ED()).slice(2)} y empezar ${String(ED() + 1).slice(2)}</div>`, `<button class="btn sm" data-a="edition">Empezar</button>`)}
     ${li(I.data, '#FF3B30', 'Empezar de cero', `<button class="btn sm danger" data-a="reset">Borrar</button>`)}</div>
-    <div class="tiny center" style="margin-top:18px">Life OS ${String(ED()).slice(2)} · tuyo, en tu servidor · ${SERVER.online ? 'sincronizado' : 'sin conexión'}</div>`;
+    <div class="tiny center" style="margin-top:18px">LifeOS ${String(ED()).slice(2)} · tuyo, en tu servidor · ${SERVER.online ? 'sincronizado' : 'sin conexión'}</div>`;
   return h;
 }
 function habitsList() {
@@ -532,7 +542,7 @@ function viewSetup() {
   const i = Math.min(S.setupStep || 0, STEPS.length - 1); const id = STEPS[i]; const vis = STEPS.filter(stepOn); const vi = vis.indexOf(id);
   let h = `<div class="wiz">${i ? `<div class="row"><button class="btn sm" data-a="wz-exit">Guardar y salir</button></div>` : ''}<div class="progress">${vis.map((_, k) => `<i class="${k <= vi ? 'on' : ''}"></i>`).join('')}</div><div class="fade-in">`;
   const nav = (next = 'Seguir') => `<div class="wizbar">${i ? '<button class="btn" data-a="wz-back">Atrás</button>' : ''}<button class="btn primary grow" data-a="wz-next">${next}</button></div>`;
-  if (id === 'hola') h += `<div style="margin-top:12vh"><div class="logo">Life OS <span>${String(ED()).slice(2)}</span></div><h1 style="margin-top:22px">Prepara tu ${ED()}</h1><p class="lead">Empezamos en blanco. Tú decides tus facciones, tus objetivos y qué quieres que la app siga. Nada viene puesto.<br><br>El plan arranca el domingo que elijas, preguntándote cómo se presenta la semana.</p></div>` + nav('Empezar');
+  if (id === 'hola') h += `<div style="margin-top:12vh"><div class="logo">LifeOS <span>${String(ED()).slice(2)}</span></div><h1 style="margin-top:22px">Prepara tu ${ED()}</h1><p class="lead">Empezamos en blanco. Tú decides tus facciones, tus objetivos y qué quieres que la app siga. Nada viene puesto.<br><br>El plan arranca el domingo que elijas, preguntándote cómo se presenta la semana.</p></div>` + nav('Empezar');
   if (id === 'tu') h += `<h1>Sobre ti</h1><p class="lead">Lo básico y cómo quieres verla.</p>
     <label class="lab">Nombre</label><input class="field" data-bind="profile.name" value="${esc(S.profile.name)}">
     <label class="lab">Tono de los avisos</label><div class="seg">${[['exigente', 'Exigente'], ['mentor', 'Mentor'], ['amable', 'Amable']].map(([k, l]) => `<button class="${S.profile.tone === k ? 'on' : ''}" data-a="tone" data-v="${k}">${l}</button>`).join('')}</div>
@@ -568,7 +578,7 @@ function viewSetup() {
     <label class="lab">Intensidad de los avisos</label><div class="seg">${['constante', 'moderada', 'clave'].map(k => `<button class="${S.settings.notify.intensity === k ? 'on' : ''}" data-a="intensity" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <div class="list" style="margin-top:16px">${li('', '', 'Bloquear el móvil si no cumplo', bind('settings.lock.enabled', 'checkbox'), '')}${li('', '', 'Planificar los domingos a las', bind('settings.planningAt', 'time'), '')}${li('', '', 'Empieza el', bind('settings.startDate', 'date'), '')}</div>
     <div class="tiny">El primer día te preguntaré cómo se presenta la semana. Hasta entonces, nada de avisos.</div>` + nav();
-  if (id === 'listo') h += `<div style="margin-top:10vh"><h1>Listo</h1><p class="lead">${S.settings.startDate ? `Life OS empieza el ${E.prettyDate(S.settings.startDate)}.` : 'Elige una fecha de inicio en Ajustes.'} Ese día te preguntaré cómo se presenta la semana.<br><br>Todo se puede cambiar en Ajustes y en ${ED()}.</p>
+  if (id === 'listo') h += `<div style="margin-top:10vh"><h1>Listo</h1><p class="lead">${S.settings.startDate ? `LifeOS empieza el ${E.prettyDate(S.settings.startDate)}.` : 'Elige una fecha de inicio en Ajustes.'} Ese día te preguntaré cómo se presenta la semana.<br><br>Todo se puede cambiar en Ajustes y en ${ED()}.</p>
     <div class="list">${li(I.bell, '#FF3B30', 'Notificaciones', `<button class="btn sm tint" data-a="push">Activar</button>`)}</div></div>` + `<div class="wizbar"><button class="btn" data-a="wz-back">Atrás</button><button class="btn primary grow" data-a="wz-finish">Terminar</button></div>`;
   return h + '</div></div>';
 }
@@ -706,6 +716,11 @@ function viewEvolucion() {
     if (pd.some(x => x.v != null)) h += `<div class="section">Proteína <small>14 días</small></div><div class="card">${barChart(pd, { unit: ' g', labels: true, target: S.nutrition.targets?.protein || null, c: 'var(--green)', aria: 'Proteína diaria' })}</div>`; }
   const ud = SERVER.usage?.days || {}; if (Object.keys(ud).length) { const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: ud[d]?.minutes ?? null }); }
     h += `<div class="section">Tiempo de pantalla <small>14 días</small></div><div class="card">${barChart(pts, { unit: ' min', labels: true, target: S.settings.lock.usageLimit || null, aria: 'Minutos de pantalla al día' })}</div>`; }
+  const HX = SERVER.whoop?.history || {};
+  for (const [k, label, conv, unit] of [['studyMin', 'Estudio', v => Math.round(v / 6) / 10, ' h'], ['pages', 'Páginas leídas', v => v, ' pág'], ['duoXp', 'Duolingo', v => v, ' XP'], ['papers', 'Papers', v => v, ''], ['commits', 'Commits', v => v, ''], ['spend', 'Gasto', v => Math.round(v), ' €'], ['spendCard', 'Gasto con tarjeta', v => Math.round(v), ' €']]) {
+    if (!Object.values(HX).some(d => d[k])) continue; const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: HX[d]?.[k] != null ? conv(HX[d][k]) : null }); }
+    h += `<div class="section">${label} <small>14 días · ${E.SOURCES[E.srcOf(k)]}</small></div><div class="card">${barChart(pts, { unit, labels: true, aria: label + ' por día' })}</div>`;
+  }
   if (E.mod(S, 'habits') && (S.habits || []).length) h += `<div class="section">Hábitos <small>30 días</small></div><div class="list">${S.habits.map(x => { const id = (x.check ? 'check:' : 'habit:') + x.id; let c = 0; for (let i = 1; i <= 30; i++) if (S.log?.[E.addDays(n.date, -i)]?.blocks?.[id]?.status === 'done') c++; return `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow">${esc(x.title)}</div><span class="val num"><b style="color:var(--label)">${c}</b>/30 · racha ${E.streakOf(S, id, n.date)}</span></div>`; }).join('')}</div>`;
   return h;
 }
@@ -721,7 +736,7 @@ function openWrapped(id) {
 function wrappedSlides() {
   const { p, st } = WR; const S2 = [];
   const big = (v, l) => `<div style="font-size:84px;font-weight:800;line-height:1;letter-spacing:-.02em">${v}</div><div style="font-size:20px;font-weight:600;margin-top:10px;opacity:.85">${l}</div>`;
-  S2.push(`<div class="eyebrow" style="color:inherit;opacity:.8">Life OS ${String(ED()).slice(2)} · Wrapped</div><h1 style="font-size:40px;margin:14px 0 30px">${esc(p.name)}</h1>${big(st.pct == null ? '—' : st.pct + '%', 'de lo planificado, hecho')}<div style="margin-top:28px;font-size:22px;font-weight:700">«${esc(WR.line || st.title)}»</div>`);
+  S2.push(`<div class="eyebrow" style="color:inherit;opacity:.8">LifeOS ${String(ED()).slice(2)} · Wrapped</div><h1 style="font-size:40px;margin:14px 0 30px">${esc(p.name)}</h1>${big(st.pct == null ? '—' : st.pct + '%', 'de lo planificado, hecho')}<div style="margin-top:28px;font-size:22px;font-weight:700">«${esc(WR.line || st.title)}»</div>`);
   if (st.best) S2.push(`${big(st.best.pct + '%', 'tu mejor día')}<div style="font-size:20px;margin-top:14px">${E.prettyDate(st.best.d)}</div>${st.worst && st.worst.d !== st.best.d ? `<div style="margin-top:34px;opacity:.85;font-size:17px">El más flojo: ${E.prettyDate(st.worst.d)} (${st.worst.pct}%)</div>` : ''}`);
   if (st.gym || st.runs || st.volume) S2.push(`${big(st.gym, st.gym === 1 ? 'sesión de gym' : 'sesiones de gym')}<div style="font-size:20px;margin-top:22px;line-height:1.6">${st.runs ? `${st.runs} carrera${st.runs > 1 ? 's' : ''}${st.km ? ` · ${Math.round(st.km * 10) / 10} km` : ''}<br>` : ''}${st.volume ? `${Math.round(st.volume).toLocaleString('es')} kg levantados<br>` : ''}${st.prs.length ? `Nuevas marcas: ${st.prs.slice(0, 3).map(x => `${esc(x.name)} ${x.kg} kg`).join(', ')}` : ''}</div>`);
   if (st.study || st.exams.length) S2.push(`${big(Math.round(st.study / 60 * 10) / 10 + ' h', 'de estudio cumplido')}${st.exams.length ? `<div style="font-size:20px;margin-top:22px">${st.exams.length} examen${st.exams.length > 1 ? 'es' : ''}: ${st.exams.map(t => esc(t.subject || t.title)).join(', ')}</div>` : ''}`);
@@ -792,7 +807,7 @@ function gauge(pr, g, size = 116) {
 // ───────── OBJETIVO COMPUESTO ─────────
 function compRow(c, i) {
   const m = E.WHOOP_METRICS[c.metric] || {};
-  return `<div class="comprow" data-i="${i}"><div class="row"><b class="grow">${esc(m.name || c.metric)}</b><span class="tiny">${esc(m.unit || '')}${m.manual ? ' · lo apuntas tú' : ' · Whoop'}</span><button type="button" class="btn sm" data-rm="${i}">✕</button></div>
+  return `<div class="comprow" data-i="${i}"><div class="row"><b class="grow">${esc(m.name || c.metric)}</b><span class="tiny">${esc(m.unit || '')}${' · ' + E.SOURCES[E.srcOf(c.metric)]}</span><button type="button" class="btn sm" data-rm="${i}">✕</button></div>
     <div class="grid2" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px"><div><label class="lab" style="margin:0 0 4px">${(c.dir || m.dir) === 'down' ? 'Máximo' : 'Mínimo'}</label><input class="field" name="t_${i}" inputmode="decimal" value="${c.target ?? ''}"></div>
     <div><label class="lab" style="margin:0 0 4px">Techo (opcional)</label><input class="field" name="x_${i}" inputmode="decimal" value="${c.max ?? ''}"></div>
     <div><label class="lab" style="margin:0 0 4px">${m.week ? 'Por semana' : m.manual ? 'Último valor' : 'Media de'}</label>${m.week || m.manual ? `<input class="field" disabled value="${m.week ? 'semana' : '—'}">` : `<select class="field" name="w_${i}">${[7, 14, 30, 90, 180].map(w => `<option value="${w}" ${(c.window || 30) === w ? 'selected' : ''}>${w} días</option>`).join('')}</select>`}</div></div></div>`;
@@ -823,6 +838,46 @@ function compositeCard(g, pr) {
       return `<div class="wl" style="font-size:15px"><span class="dot" style="--c:${col}"></span><div class="grow"><div class="row"><span class="ellipsis grow">${esc(c.name)}</span><span class="num" style="font-weight:600">${c.value == null ? '—' : (c.value >= 100 ? Math.round(c.value).toLocaleString('es') : String(c.value).replace('.', ','))}<span class="tiny"> / ${c.down ? '≤' : '≥'}${c.target >= 1000 ? Number(c.target).toLocaleString('es') : String(c.target).replace('.', ',')}${c.max ? '–' + String(c.max).replace('.', ',') : ''} ${esc(c.unit || '')}</span></span></div>
         <div class="bar" style="height:4px;margin-top:5px;--c:${col}"><i style="width:${pct}%"></i></div>${c.week != null ? `<div class="tiny" style="margin-top:3px">Esta semana: ${c.week} (deberías ir por ${c.expected})</div>` : ''}</div>${c.manual ? `<button class="btn sm" data-a="metric-set" data-v="${c.metric}">Apuntar</button>` : ''}</div>`; }).join('')}</div>
     <div class="btns" style="margin-top:8px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`;
+}
+
+// ───────── CONEXIONES ─────────
+const CONNS = [
+  { p: 'duolingo', icon: 'flag', c: '#58CC02', area: 'Idiomas', what: 'Racha y XP de cada día. Marca solo tu hábito de Duolingo.', fields: [{ k: 'username', label: 'Tu usuario de Duolingo', ph: 'pepe123' }], steps: ['Abre Duolingo → Perfil. Tu usuario es el que sale debajo del nombre.', 'El perfil tiene que ser público (Ajustes → Privacidad).'] },
+  { p: 'hardcover', icon: 'book', c: '#6466F1', area: 'Lectura', what: 'Libros terminados, páginas por semana y lo que estás leyendo.', fields: [{ k: 'token', label: 'Token de la API', secret: true }], steps: ['Crea cuenta gratis en hardcover.app (importa tu Goodreads si tienes).', 'hardcover.app → Ajustes → Hardcover API → copia el token entero.', 'Actualiza tu progreso en su app; LifeOS lo lee solo.'], link: 'https://hardcover.app/account/api' },
+  { p: 'toggl', icon: 'cap', c: '#E57CD8', area: 'Estudio', what: 'Horas de estudio reales por asignatura (un proyecto por asignatura).', fields: [{ k: 'token', label: 'API token', secret: true }], steps: ['Crea cuenta gratis en Toggl Track y un proyecto por asignatura.', 'Pon el cronómetro al estudiar (app, widget o Atajos).', 'track.toggl.com/profile → API Token, abajo del todo.'], link: 'https://track.toggl.com/profile' },
+  { p: 'zotero', icon: 'list', c: '#CC2936', area: 'Investigación', what: 'Papers que guardas cada semana y tu biblioteca total.', fields: [{ k: 'userId', label: 'User ID (número)' }, { k: 'key', label: 'API key', secret: true }], steps: ['zotero.org/settings/keys → arriba sale «Your userID».', '«Create new private key» → marca solo lectura → guarda.'], link: 'https://www.zotero.org/settings/keys' },
+  { p: 'github', icon: 'grid', c: '#8E8E93', area: 'Proyectos', what: 'Commits por semana en tus proyectos.', fields: [{ k: 'username', label: 'Usuario de GitHub' }, { k: 'token', label: 'Token (opcional)', secret: true, optional: true }], steps: ['Con el usuario basta para repos públicos.', 'Para privados: GitHub → Settings → Developer settings → Fine-grained token de solo lectura.'] },
+  { p: 'hevy', icon: 'dumbbell', c: '#2C7EF8', area: 'Entreno', what: 'Tus sesiones de fuerza con volumen. Marca el bloque de gym solo.', fields: [{ k: 'key', label: 'API key', secret: true }], steps: ['Necesita Hevy Pro.', 'hevy.com → Settings → Developer → Generate API key.'], link: 'https://hevy.com/settings?developer' },
+  { p: 'strava', icon: 'bolt', c: '#FC4C02', area: 'Entreno', oauth: true, env: 'STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET', what: 'Km corriendo y en bici. Por sus normas, el coach IA no ve estos datos.', steps: ['Desde 2026 Strava pide suscripción para usar su API.', 'strava.com/settings/api → crea una app. «Authorization Callback Domain»: lifeos-sage-eight.vercel.app', 'Copia Client ID y Client Secret en Vercel (Settings → Environment Variables) como STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET y vuelve a publicar.', 'Vuelve aquí y pulsa Conectar.'], link: 'https://www.strava.com/settings/api' },
+  { p: 'bank', icon: 'coin', c: '#0A84FF', area: 'Finanzas', oauth: true, bank: true, env: 'EB_APP_ID y EB_PRIVATE_KEY', what: 'Saldo y gasto diario de tu cuenta (Revolut u otro banco), en solo lectura.', steps: ['Revolut no tiene API para cuentas personales; se entra por banca abierta (PSD2) con Enable Banking, gratis para tus propias cuentas.', 'enablebanking.com → Sign up → Control Panel → «Register new application», entorno Production. Redirect URL: https://lifeos-sage-eight.vercel.app/api/connect/bank/callback', 'Te descarga una clave privada (.pem). En Vercel crea EB_APP_ID (el id de la app) y EB_PRIVATE_KEY (pega el .pem entero) y vuelve a publicar.', 'En el Control Panel pulsa «Activate by linking accounts» y vincula tu Revolut.', 'Vuelve aquí, elige el banco y pulsa Conectar. Caduca a los 90 días; te avisaré.'], link: 'https://enablebanking.com/cp/applications' },
+  { p: 'trading212', icon: 'up', c: '#1BA6E8', area: 'Inversión', what: 'Valor de tu cartera y beneficio.', fields: [{ k: 'key', label: 'API key', secret: true }, { k: 'secret', label: 'API secret', secret: true }], steps: ['Solo si inviertes en Trading 212 (Revolut no tiene API; para Revolut apunta el valor a mano o con Atajos).', 'App de Trading 212 → Ajustes → API (Beta) → Generar. Marca solo lectura de cuenta y cartera.'] },
+];
+const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
+function connStatus(p) {
+  const x = SERVER.whoop?.ext?.[p]; if (!x) return null;
+  if (x.ok === false) return { bad: true, t: x.error || 'Error' };
+  const sum = { duolingo: () => `Racha ${x.streak} · ${x.today ? 'hecho hoy' : 'hoy sin hacer'}`, hardcover: () => `${x.year} ${x.year === 1 ? "libro" : "libros"} este año${x.reading?.[0] ? ' · ' + x.reading[0].title : ''}`, toggl: () => `${Math.round(E.metricValue('studyMin', now().date) / 6) / 10} h esta semana`, zotero: () => `${x.total} en tu biblioteca`, github: () => `${E.metricValue('commits', now().date)} commits esta semana`, hevy: () => x.last ? `Último: ${x.last.sport}` : 'Sin entrenos recientes', strava: () => `${E.metricValue('runKmW', now().date)} km esta semana`, bank: () => `${fmtEur(x.balance)} · ${fmtEur(x.week)} gastados en 7 días`, trading212: () => x.total != null ? `Cartera ${fmtEur(x.total)}` : 'Conectado' }[p];
+  return { t: (sum ? sum() : 'Conectado') + ' · ' + ago(x.at) };
+}
+const fmtEur = (v) => v == null ? '—' : Math.round(v).toLocaleString('es-ES') + ' €';
+function connSheet(p) {
+  const C = CONNS.find(c => c.p === p); const st = connStatus(p);
+  const sh = sheet(`<div class="row"><span class="ico" style="--c:${C.c}">${svgS(I[C.icon], 18)}</span><h3 style="margin:0">${E.SOURCES[p] || p}</h3></div><div class="sub" style="margin:8px 0 4px">${C.what}</div>
+    ${st ? `<div class="tag ${st.bad ? 'r' : 'g'}" style="margin:6px 0">${esc(st.t)}</div>` : ''}
+    <ol class="howto">${C.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>${C.link ? `<a class="btn sm" href="${C.link}" target="_blank" rel="noopener">Abrir ${new URL(C.link).hostname.replace('www.', '')}</a>` : ''}
+    <form data-conn="${p}" style="margin-top:14px">${(C.fields || []).map(f => `<label class="lab">${f.label}</label><input class="field" name="${f.k}" ${f.secret ? 'type="password" autocomplete="off"' : ''} placeholder="${st && f.secret ? '•••••• (guardado; déjalo vacío para mantenerlo)' : esc(f.ph || '')}">`).join('')}
+      ${C.bank ? `<div class="grid2"><div><label class="lab">País</label><select class="field" name="country">${['ES', 'LT', 'GB', 'PT', 'FR', 'DE', 'IT', 'NL', 'IE'].map(c => `<option>${c}</option>`).join('')}</select></div><div><label class="lab">Banco</label><input class="field" name="bank" value="Revolut" list="banklist"><datalist id="banklist"></datalist></div></div>` : ''}
+      ${C.fields ? `<div class="tiny" style="margin-top:8px">La clave va directa a tu servidor y se guarda cifrada en reposo en tu Supabase. No vuelve nunca al móvil.</div>` : `<div class="tiny" style="margin-top:8px">Necesita ${C.env} en Vercel.</div>`}
+      <div style="margin-top:16px"><button class="btn primary block">${C.oauth ? 'Conectar' : st ? 'Guardar y sincronizar' : 'Conectar'}</button></div>
+      ${st ? `<div class="btns" style="margin-top:10px"><button type="button" class="btn grow" data-a="conn-sync">Sincronizar ahora</button><button type="button" class="btn danger grow" data-a="conn-del" data-id="${p}">Desconectar</button></div>` : ''}</form>`);
+  const f = sh.querySelector('form');
+  if (C.bank) { const load = async () => { try { const r = await api(`connect/bank/banks?country=${f.country.value}`); sh.querySelector('#banklist').innerHTML = r.banks.map(b => `<option value="${esc(b)}">`).join(''); } catch { } }; f.country.onchange = load; load(); }
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (C.oauth) { location.href = `/api/connect/${p}/login?u=${UID}${C.bank ? `&country=${f.country.value}&bank=${encodeURIComponent(f.bank.value)}` : ''}`; return; }
+    const values = Object.fromEntries((C.fields || []).map(x => [x.k, f[x.k].value.trim()])); toast('Conectando…');
+    try { const r = await api(`connect/${p}/save`, { method: 'POST', body: { u: UID, values } }); await pullState(); closeSheet(); toast(r.ext?.ok ? `${E.SOURCES[p]} conectado` : `Guardado, pero: ${(r.ext?.error || 'sin datos').slice(0, 60)}`); draw(); } catch (err) { toast(err.message.slice(0, 70)); }
+  };
 }
 
 // ───────── JUSTIFICAR (por voz o texto) ─────────
@@ -907,6 +962,21 @@ const WIDGETS = {
     const u = SERVER.usage.today; const L = S.settings.lock.usageLimit; const top = Object.entries(u.apps || {}).filter(([, v]) => v.opens).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 2);
     return W_('s', wHead(I.lock, 'Pantalla', `${u.opens} aperturas`) + `<div class="v2">${u.minutes}<small> min${L ? ' / ' + L : ''}</small></div>${L ? `<div class="bar" style="margin-top:8px;--c:${u.minutes > L * .8 ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, u.minutes / L * 100)}%"></i></div>` : ''}${top.length ? `<div class="tiny" style="margin-top:8px">${top.map(([a, v]) => `${esc(a)} ${v.minutes}′`).join(' · ')}</div>` : ''}`);
   } },
+  study: { name: 'Estudio', size: 's', need: () => connected('toggl'), render(p, n) {
+    const x = SERVER.whoop.ext.toggl; const w = E.metricValue('studyMin', n.date); const top = Object.entries(x.week || {}).slice(0, 2);
+    return W_('s', wHead(I.cap, 'Estudio', x.running ? '<span class="tag g">En marcha</span>' : 'semana') + `<div class="v2">${Math.round(w / 6) / 10}<small> h</small></div>${top.length ? `<div class="tiny" style="margin-top:8px">${top.map(([k, v]) => `${esc(k)} ${Math.round(v / 6) / 10} h`).join(' · ')}</div>` : '<div class="tiny" style="margin-top:8px">Pon el cronómetro de Toggl al estudiar</div>'}`);
+  } },
+  read: { name: 'Lectura', size: 's', need: () => connected('hardcover') || connected('duolingo'), render(p, n) {
+    const hc = SERVER.whoop.ext.hardcover, du = SERVER.whoop.ext.duolingo; let h = '';
+    if (hc?.ok) h += `<div class="v2">${hc.year}<small> libros</small></div><div class="tiny ellipsis">${hc.reading?.[0] ? esc(hc.reading[0].title) + (hc.reading[0].pct != null ? ` · ${hc.reading[0].pct}%` : '') : 'Nada empezado'} · ${E.metricValue('pages', n.date)} pág</div>`;
+    if (du?.ok) h += `<div class="row" style="margin-top:8px"><span class="tag ${du.today ? 'g' : 'y'}">Duolingo ${du.streak} d</span><span class="tiny">${du.today ? 'hecho' : 'pendiente'}</span></div>`;
+    return W_('s', wHead(I.book, hc?.ok ? 'Lectura' : 'Idiomas') + h);
+  } },
+  money: { name: 'Dinero', size: 's', need: () => connected('bank') || connected('trading212') || connected('atajos'), render(p, n) {
+    const x = SERVER.whoop.ext; const sp = connected('bank') ? E.metricValue('spend', n.date) : E.metricValue('spendCard', n.date);
+    const g = (S.goals || []).find(g => ['spend', 'spendCard'].includes(g.auto?.metric)); const lim = g?.target;
+    return W_('s', wHead(I.coin, 'Dinero', 'semana') + `<div class="v2">${fmtEur(sp)}</div>${lim ? `<div class="bar" style="margin-top:8px;--c:${sp > lim ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, sp / lim * 100)}%"></i></div>` : ''}<div class="tiny" style="margin-top:8px">${[x.bank?.ok ? 'Saldo ' + fmtEur(x.bank.balance) : '', x.trading212?.ok && x.trading212.total != null ? 'Cartera ' + fmtEur(x.trading212.total) : ''].filter(Boolean).join(' · ') || 'gastado'}</div>`);
+  } },
   streak: { name: 'Racha', size: 's', render(p, n) { const s = E.streakDays(S, n.date); return W_('s', wHead(I.bolt, 'Racha') + `<div class="v2">${s}<small> días</small></div><div class="tiny">seguidos por encima del 80 %</div>`); } },
   exam: { name: 'Próximo examen', size: 's', need: () => E.mod(S, 'study'), render(p, n) {
     const t = (S.tasks || []).filter(t => !t.done && ['examen', 'parcial'].includes(t.type) && t.date >= n.date).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -917,7 +987,7 @@ const WIDGETS = {
     return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span style="${gp.state === 'behind' ? 'color:var(--orange);font-weight:700' : ''}">${gp.composite ? `${gp.current}/${gp.target}` : gp.whoop ? (gp.current ?? '–') + ' ' + esc(g.unit || '') : gp.pct + '%'}</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
   } },
 };
-const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'screen', 'week', 'streak', 'exam', 'goal'];
+const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'study', 'read', 'money', 'screen', 'week', 'streak', 'exam', 'goal'];
 function ensureWidgets() {
   const t = S.appearance.today || [];
   if (!t.some(c => c.id === 'hero')) { S.appearance.today = DEFAULT_WIDGETS.map(id => ({ id, on: true })); return; }
@@ -960,7 +1030,7 @@ async function deviceSheet() {
       <div class="li"><div class="grow"><b>Mac</b><div class="sub">Abre el enlace en Safari → menú Archivo → Añadir al Dock. Se abre como una app, con sus avisos.</div></div></div>
       <div class="li"><div class="grow"><b>Avisos</b><div class="sub">Actívalos solo en los dispositivos donde los quieras (Ajustes → Avisos).</div></div></div></div>
     <div class="tiny" style="margin-top:10px">Este enlace lleva tu ID: no lo compartas con nadie.</div>`);
-  sh.querySelector('#shr')?.addEventListener('click', () => navigator.share({ title: 'Life OS', url: link }).catch(() => {}));
+  sh.querySelector('#shr')?.addEventListener('click', () => navigator.share({ title: 'LifeOS', url: link }).catch(() => {}));
   try { const { default: qrcode } = await import('./vendor/qrcode.mjs'); const q = qrcode(0, 'M'); q.addData(link); q.make(); sh.querySelector('#qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); } catch { sh.querySelector('#qr').remove(); }
 }
 const LOOKS = {
@@ -1027,7 +1097,7 @@ document.addEventListener('click', async (ev) => {
     case 'wr-next': { const len = wrappedSlides().length; if (WR.i < len - 1) { WR.i++; draw(); } break; }
     case 'wr-prev': if (WR.i > 0) { WR.i--; draw(); } break;
     case 'wr-close': WR = null; history.length > 1 ? history.back() : go('semana'); break;
-    case 'wr-share': { const st = WR.st; const t = `Life OS · ${WR.p.name}: ${st.pct ?? '—'}% cumplido, ${st.gym} sesiones de gym, ${Math.round(st.study / 60)} h de estudio. «${WR.line || st.title}»`; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { navigator.clipboard?.writeText(t); toast('Copiado'); } break; }
+    case 'wr-share': { const st = WR.st; const t = `LifeOS · ${WR.p.name}: ${st.pct ?? '—'}% cumplido, ${st.gym} sesiones de gym, ${Math.round(st.study / 60)} h de estudio. «${WR.line || st.title}»`; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { navigator.clipboard?.writeText(t); toast('Copiado'); } break; }
     case 'coach-q': askCoach(v); break;
     case 'coach-apply': { const m = S.coach.messages[Number(a.dataset.i)]; applyAction(m.actions[Number(a.dataset.k)]); save(); toast('Aplicado'); break; }
     case 'excuse-block': excuseSheet({ key: `block:${d}:${id}`, blockId: id, date: d, temp: false }); break;
@@ -1080,6 +1150,10 @@ document.addEventListener('click', async (ev) => {
     case 'diet-ai': { toast('Leyendo la dieta…'); try { const r = await api('food', { method: 'POST', body: { u: UID, path: S.nutrition.dietPhoto, mode: 'diet' } }); for (const m of r.meals || []) S.nutrition.meals.push({ id: E.uid(), name: m.name, time: m.time || '', plan: m.plan || '' }); save(); toast(`${(r.meals || []).length} comidas añadidas`); } catch (e) { toast('IA: ' + e.message.slice(0, 50)); } break; }
     case 'push': enablePush(); break;
     case 'ics': importIcs(); break;
+    case 'conn': connSheet(id); break;
+    case 'conn-sync': { toast('Sincronizando…'); try { const r = await api(`connect/all/sync?u=${UID}`); SERVER.whoop = r.whoop; E.setWhoop(r.whoop); if (E.applyExt(S, r.whoop, n)) save(false); closeSheet(); draw(); toast('Al día'); } catch (e) { toast(e.message.slice(0, 60)); } break; }
+    case 'conn-del': { if (!confirm(`¿Desconectar ${E.SOURCES[id]}? Se borra la clave de tu servidor.`)) break; await api(`connect/${id}/remove`, { method: 'POST', body: { u: UID } }); if (SERVER.whoop?.ext) delete SERVER.whoop.ext[id]; closeSheet(); draw(); toast('Desconectado'); break; }
+    case 'goal-tpl': { const T = GOAL_IDEAS[Number(id)]; S.goals ??= []; S.goals.push({ id: E.uid(), title: T.title, target: T.target, unit: E.METRICS[T.metric]?.unit.replace(/\/(sem|día|mes)$/, '') || '', faction: null, deadline: T.deadline ? `${ED()}-12-31` : undefined, auto: { type: 'whoop', metric: T.metric, dir: E.METRICS[T.metric]?.dir, window: 7 } }); closeSheet(); save(); toast('Objetivo creado · ajústalo si quieres'); break; }
     case 'copy': navigator.clipboard?.writeText(v); toast('Copiado'); break;
     case 'link': { const x = prompt('ID del otro dispositivo'); if (x && /^[a-z0-9]{16,64}$/.test(x.trim())) { localStorage.setItem(LS + ':uid', x.trim()); localStorage.removeItem(LS); location.href = '/?u=' + x.trim(); } break; }
     case 'export': { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `lifeos-${n.date}.json`; l.click(); break; }
@@ -1157,7 +1231,7 @@ function goalSheet(g) {
   if (g?.auto?.type === 'composite') return compositeSheet(g);
   const habits = S.habits || []; const auto = g?.auto ? (g.auto.type === 'count' ? 'count:' + g.auto.prefix : g.auto.type === 'streak' ? 'streak:' + g.auto.id : g.auto.type === 'whoop' ? 'whoop:' + g.auto.metric : g.auto.type) : '';
   const ms = g?.milestones || [];
-  const sh = sheet(`<h3>${g ? 'Editar objetivo' : 'Nuevo objetivo'}</h3>${g ? '' : `<div class="sub" style="margin:2px 0 10px">Un objetivo simple, o uno compuesto de varias métricas.</div><div class="btns"><button type="button" class="btn sm tint" id="tplhs">${svgS(I.heart, 14)} WHOOP Healthspan (9 métricas)</button><button type="button" class="btn sm" id="tplcomp">Compuesto vacío</button></div>`}<form data-sheet="goal" data-id="${g?.id || ''}">
+  const sh = sheet(`<h3>${g ? 'Editar objetivo' : 'Nuevo objetivo'}</h3>${g ? '' : `<div class="sub" style="margin:2px 0 10px">Un objetivo simple, o uno compuesto de varias métricas.</div><div class="btns"><button type="button" class="btn sm tint" id="tplhs">${svgS(I.heart, 14)} WHOOP Healthspan (9 métricas)</button><button type="button" class="btn sm" id="tplcomp">Compuesto vacío</button></div>${(() => { const ideas = GOAL_IDEAS.map((t, i) => [t, i]).filter(([t]) => connected(E.srcOf(t.metric))); return ideas.length ? `<div class="sub" style="margin:12px 0 6px">Con tus apps conectadas</div><div class="btns">${ideas.map(([t, i]) => `<button type="button" class="btn sm" data-a="goal-tpl" data-id="${i}">${esc(t.title)}</button>`).join('')}</div>` : ''; })()}`}<form data-sheet="goal" data-id="${g?.id || ''}">
     <label class="lab">Objetivo</label><input class="field" name="title" value="${esc(g?.title || '')}" placeholder="Leer 10 libros" required>
     <label class="lab">Facción</label><select class="field" name="faction">${factionOpts(g?.faction)}</select>
     <div class="grid2"><div><label class="lab">Meta</label><input class="field" name="target" type="number" step="any" value="${g?.target ?? 1}"></div><div><label class="lab">Unidad</label><input class="field" name="unit" value="${esc(g?.unit || '')}" placeholder="libros"></div></div>
@@ -1166,7 +1240,7 @@ function goalSheet(g) {
       ${habits.map(h => `<option value="count:habit:${h.id}" ${auto === 'count:habit:' + h.id ? 'selected' : ''}>Días con «${esc(h.title)}»</option><option value="streak:habit:${h.id}" ${auto === 'streak:habit:' + h.id ? 'selected' : ''}>Racha de «${esc(h.title)}»</option>`).join('')}
       ${E.mod(S, 'training') ? `<option value="count:gym" ${auto === 'count:gym' ? 'selected' : ''}>Sesiones de gym</option><option value="count:run" ${auto === 'count:run' ? 'selected' : ''}>Carreras</option><option value="runKm" ${auto === 'runKm' ? 'selected' : ''}>Distancia de carrera (km)</option>` : ''}
       ${E.mod(S, 'finance') ? `<option value="cushion" ${auto === 'cushion' ? 'selected' : ''}>Ahorro (€)</option>` : ''}
-      <optgroup label="Whoop">${Object.entries(E.WHOOP_METRICS).map(([k, m]) => `<option value="whoop:${k}" ${auto === 'whoop:' + k ? 'selected' : ''}>${m.name}${m.unit ? ' (' + m.unit + ')' : ''}</option>`).join('')}</optgroup></select>
+      ${metricOptions(auto)}</select>
     <div class="grid2"><div><label class="lab">Media de (Whoop)</label><select class="field" name="window">${[7, 14, 30].map(w => `<option value="${w}" ${(g?.auto?.window || 7) === w ? 'selected' : ''}>${w} días</option>`).join('')}</select></div><div><label class="lab">Mejor si es</label><select class="field" name="dir"><option value="up" ${g?.auto?.dir !== 'down' ? 'selected' : ''}>Más alto</option><option value="down" ${g?.auto?.dir === 'down' ? 'selected' : ''}>Más bajo</option></select></div></div>
     <div class="li" style="padding:14px 0"><div class="grow">Que el plan se adapte si voy por detrás<div class="sub">Dormir antes, sesión extra, hábito crítico…</div></div><input class="toggle" type="checkbox" name="adapt" ${g?.adapt === false ? '' : 'checked'}></div>
     <label class="lab">Hitos</label><div id="mslist">${ms.map(m => msRow(m)).join('')}</div><button type="button" class="btn link" style="margin-top:8px" onclick="this.previousElementSibling.insertAdjacentHTML('beforeend', window.__msRow())">+ Añadir hito</button>
@@ -1201,11 +1275,28 @@ function recurringSheet() {
     <label class="lab">Trayecto (min)</label><input class="field" type="number" name="commute" value="0"><label class="lab">Facción</label><select class="field" name="faction">${factionOpts()}</select>
     <div class="li" style="padding:14px 0"><div class="grow">Crítico (hay que marcarlo)</div><input class="toggle" type="checkbox" name="critical"></div><button class="btn primary block">Añadir</button></form>`);
 }
+// ideas de objetivos con seguimiento automático (solo salen las de apps que tienes conectadas)
+const GOAL_IDEAS = [
+  { title: 'Leer 24 libros este año', metric: 'booksDone', target: 24, deadline: true }, { title: 'Leer 150 páginas a la semana', metric: 'pages', target: 150 },
+  { title: 'Duolingo 365 días seguidos', metric: 'duoStreak', target: 365 }, { title: '500 XP de Duolingo a la semana', metric: 'duoXp', target: 500 },
+  { title: 'Estudiar 20 h a la semana', metric: 'studyMin', target: 1200 }, { title: 'Guardar 3 papers a la semana', metric: 'papers', target: 3 },
+  { title: '10 commits a la semana', metric: 'commits', target: 10 }, { title: '20 km corriendo a la semana', metric: 'runKmW', target: 20 },
+  { title: '15.000 kg de volumen a la semana', metric: 'gymVolume', target: 15000 }, { title: 'Gastar menos de 150 € a la semana', metric: 'spend', target: 150 },
+  { title: 'Cartera de 10.000 €', metric: 'portfolio', target: 10000, deadline: true }, { title: 'Saldo de 5.000 €', metric: 'balance', target: 5000, deadline: true },
+  { title: 'Menos de 100 € con tarjeta a la semana', metric: 'spendCard', target: 100 }, { title: '60 min de mindfulness a la semana', metric: 'mindful', target: 60 },
+];
+const connected = (src) => src === 'atajos' ? !!SERVER.whoop?.ext?.atajos : src === 'whoop' ? !!SERVER.whoop?.updatedAt : !!SERVER.whoop?.ext?.[src]?.ok;
+function metricOptions(sel, onlyLinked = false) {
+  const groups = {}; for (const [k, m] of Object.entries(E.METRICS)) { const src = E.srcOf(k); if (onlyLinked && (m.manual || m.last || m.year || m.month || !connected(src))) continue; (groups[src] ??= []).push([k, m]); }
+  return Object.entries(groups).map(([src, l]) => `<optgroup label="${E.SOURCES[src]}${src !== 'manual' && !connected(src) ? ' (sin conectar)' : ''}">${l.map(([k, m]) => `<option value="${onlyLinked ? k : 'whoop:' + k}" ${sel === (onlyLinked ? k : 'whoop:' + k) ? 'selected' : ''}>${m.name}${m.unit ? ' (' + m.unit + ')' : ''}</option>`).join('')}</optgroup>`).join('');
+}
 function habitSheet() {
   sheet(`<h3>Nuevo hábito</h3><form data-sheet="habit"><label class="lab">Hábito</label><input class="field" name="title" required><label class="lab">Facción</label><select class="field" name="faction">${factionOpts()}</select>
     <label class="lab">Tipo</label><select class="field" name="type"><option value="block">Bloque con tiempo en el plan</option><option value="night">Antes de dormir</option><option value="check">Comprobación al cierre del día</option></select>
     <label class="lab">Minutos</label><input class="field" name="minutes" type="number" value="15"><label class="lab">Días (vacío = todos)</label>${daysPicker('d')}
-    <div class="li" style="padding:14px 0"><div class="grow">Crítico</div><input class="toggle" type="checkbox" name="critical"></div><div class="li" style="padding:0 0 14px"><div class="grow">Privado (no sale en Hoy)</div><input class="toggle" type="checkbox" name="private"></div><button class="btn primary block">Añadir</button></form>`);
+    <div class="li" style="padding:14px 0"><div class="grow">Crítico</div><input class="toggle" type="checkbox" name="critical"></div><div class="li" style="padding:0 0 14px"><div class="grow">Privado (no sale en Hoy)</div><input class="toggle" type="checkbox" name="private"></div>
+    <label class="lab">Se marca solo con</label><select class="field" name="link"><option value="">Nada (lo marco yo)</option>${metricOptions('', true)}</select>
+    <div class="tiny" style="margin:6px 0 14px">Ej.: Duolingo → XP de Duolingo; Lectura → Páginas leídas; Estudio → Horas de estudio (cuenta 1 minuto o más).</div><button class="btn primary block">Añadir</button></form>`);
 }
 function routineSheet(r) {
   const sh = sheet(`<h3>${r ? 'Editar rutina' : 'Nueva rutina'}</h3><form data-sheet="routine" data-id="${r?.id || ''}"><label class="lab">Nombre</label><input class="field" name="name" value="${esc(r?.name || '')}" placeholder="Push" required>
@@ -1255,7 +1346,7 @@ function dietMealSheet(m) {
 function fixedSheet(d) { sheet(`<h3>Plan fijo · ${E.prettyDate(d)}</h3><form data-sheet="fixed" data-d="${d}"><label class="lab">Qué</label><input class="field" name="title" placeholder="Cena con amigos" required><div class="grid2"><div><label class="lab">Desde</label><input class="field" type="time" name="start" required></div><div><label class="lab">Hasta</label><input class="field" type="time" name="end"></div></div><div style="margin-top:14px"><button class="btn primary block">Añadir</button></div></form>`); }
 function editionSheet() {
   const y = ED(), ny = y + 1;
-  sheet(`<h3>Empezar Life OS ${String(ny).slice(2)}</h3><div class="sub">Life OS ${String(y).slice(2)} se guarda con sus resultados. Mantienes historial, rutinas, proyectos y ajustes. Los objetivos de ${ny} los pones tú.</div><form data-sheet="edition"><div style="margin-top:18px"><button class="btn primary block">Empezar ${ny}</button></div></form>`);
+  sheet(`<h3>Empezar LifeOS ${String(ny).slice(2)}</h3><div class="sub">LifeOS ${String(y).slice(2)} se guarda con sus resultados. Mantienes historial, rutinas, proyectos y ajustes. Los objetivos de ${ny} los pones tú.</div><form data-sheet="edition"><div style="margin-top:18px"><button class="btn primary block">Empezar ${ny}</button></div></form>`);
 }
 function sheetSubmit(kind, data, f) {
   const n = now(); const id = f.dataset.id;
@@ -1283,7 +1374,7 @@ function sheetSubmit(kind, data, f) {
   if (kind === 'apt') S.aptitude.months[f.dataset.m] = { title: data.title, steps: data.steps.split('\n').map(x => x.trim()).filter(Boolean), minutes: Number(data.minutes) || 15 };
   if (kind === 'faction') { if (id) S.factions = S.factions.map(x => x.id === id ? { ...x, name: data.name, color: data.color } : x); else S.factions.push({ id: E.uid(), name: data.name, color: data.color }); }
   if (kind === 'recurring') { const days = daysFrom(data); if (!days.length) return toast('Elige al menos un día'); S.recurring.push({ id: E.uid(), title: data.title, days, start: data.start, end: data.end, commuteMin: Number(data.commute) || 0, faction: data.faction || null, critical: !!data.critical }); }
-  if (kind === 'habit') { const days = daysFrom(data); S.habits.push({ id: E.uid(), title: data.title, faction: data.faction || null, minutes: Number(data.minutes) || 15, check: data.type === 'check', when: data.type === 'night' ? 'night' : undefined, days: days.length ? days : undefined, critical: !!data.critical, private: !!data.private }); }
+  if (kind === 'habit') { const days = daysFrom(data); S.habits.push({ id: E.uid(), title: data.title, faction: data.faction || null, minutes: Number(data.minutes) || 15, check: data.type === 'check', when: data.type === 'night' ? 'night' : undefined, days: days.length ? days : undefined, critical: !!data.critical, private: !!data.private, link: data.link ? { metric: data.link, min: 1 } : undefined }); }
   if (kind === 'routine') { const ex = data.ex.split('\n').map(x => x.trim()).filter(Boolean); if (id) S.training.routines = S.training.routines.map(r => r.id === id ? { ...r, name: data.name, exercises: ex } : r); else S.training.routines.push({ id: E.uid(), name: data.name, exercises: ex }); }
   if (kind === 'session') {
     const r = S.training.routines.find(x => x.id === id);
@@ -1317,7 +1408,7 @@ async function compress(file, max = 1024) {
 }
 async function enablePush() {
   try {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Abre Life OS desde el icono de inicio');
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Abre LifeOS desde el icono de inicio');
     if (await Notification.requestPermission() !== 'granted') return toast('Permiso denegado');
     const reg = await navigator.serviceWorker.ready; const { publicKey } = await api('vapid');
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));

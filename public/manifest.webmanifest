@@ -1,6 +1,6 @@
 {
-  "name": "Life OS",
-  "short_name": "Life OS",
+  "name": "LifeOS",
+  "short_name": "LifeOS",
   "start_url": "/#/hoy",
   "scope": "/",
   "display": "standalone",

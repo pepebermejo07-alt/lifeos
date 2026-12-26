@@ -158,7 +158,7 @@ export async function whoopSync(user) {
   const tz = user.state?.profile?.tz || 'Europe/Madrid';
   const loc = (iso) => E.localNow(tz, new Date(iso));
   const [rec, sl, cy, wo] = await Promise.all([get('/recovery?limit=25'), get('/activity/sleep?limit=25'), get('/cycle?limit=25'), get('/activity/workout?limit=25')]);
-  const whoop = { updatedAt: Date.now(), history: { ...(user.whoop?.history || {}) } };
+  const whoop = { updatedAt: Date.now(), history: { ...(user.whoop?.history || {}) }, ext: user.whoop?.ext };
   // historial diario (para gráficas y Wrapped)
   const H = whoop.history; const sleepById = {};
   for (const x of sl.records || []) { if (x.nap || x.score_state !== 'SCORED') continue; const d = loc(x.end).date; const st = x.score?.stage_summary || {}; const hrs = Math.round(((st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0)) / 36e5 * 10) / 10; H[d] = { ...(H[d] || {}), sleepHours: hrs, sleepPerf: Math.round(x.score?.sleep_performance_percentage ?? 0), sleepConsistency: x.score?.sleep_consistency_percentage != null ? Math.round(x.score.sleep_consistency_percentage) : H[d]?.sleepConsistency }; sleepById[x.id] = d; }

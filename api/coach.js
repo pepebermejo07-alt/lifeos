@@ -1,4 +1,4 @@
-// Coach de Life OS con IA (tu ANTHROPIC_API_KEY). Lee tus datos del servidor y propone cambios;
+// Coach de LifeOS con IA (tu ANTHROPIC_API_KEY). Lee tus datos del servidor y propone cambios;
 // los cambios no se aplican solos: la app te los enseña y tú decides.
 //   POST {u, messages:[{role,content}]}         → {text, actions:[{name,input}]}
 //   POST {u, mode:'wrapped', stats}              → {text} (titular del Wrapped)
@@ -29,15 +29,15 @@ export default async function handler(req, res) {
     };
     if (mode === 'goal') {
       const keys = Object.entries(E.WHOOP_METRICS).map(([k, m]) => `${k} (${m.name}, ${m.unit}${m.manual ? ', manual' : ''}${m.dir === 'down' ? ', menos es mejor' : ''})`).join('; ');
-      const j = await call({ max_tokens: 900, messages: [{ role: 'user', content: `Convierte este objetivo en un objetivo compuesto de Life OS. Usa SOLO estas métricas: ${keys}. Para cada una elige el umbral objetivo (el valor mínimo del rango «máximo beneficio»; si hay techo superior, ponlo en max). Responde SOLO JSON: {"title":"título corto en español","components":[{"metric":"clave","target":número,"max":número opcional}]}. Texto:\n${String(body.text || stats || '').slice(0, 6000)}` }] });
+      const j = await call({ max_tokens: 900, messages: [{ role: 'user', content: `Convierte este objetivo en un objetivo compuesto de LifeOS. Usa SOLO estas métricas: ${keys}. Para cada una elige el umbral objetivo (el valor mínimo del rango «máximo beneficio»; si hay techo superior, ponlo en max). Responde SOLO JSON: {"title":"título corto en español","components":[{"metric":"clave","target":número,"max":número opcional}]}. Texto:\n${String(body.text || stats || '').slice(0, 6000)}` }] });
       const txt = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''); const m = txt.match(/\{[\s\S]*\}/);
       return m ? send(res, 200, JSON.parse(m[0])) : send(res, 502, { error: 'Respuesta no válida' });
     }
     if (mode === 'wrapped') {
-      const j = await call({ max_tokens: 120, messages: [{ role: 'user', content: `Escribe UNA frase (máx. 18 palabras, en español, segunda persona, tono ${TONE[s.profile.tone] || TONE.exigente}) que resuma este periodo de Life OS. Sin emojis, sin comillas. Datos: ${JSON.stringify(stats).slice(0, 3000)}` }] });
+      const j = await call({ max_tokens: 120, messages: [{ role: 'user', content: `Escribe UNA frase (máx. 18 palabras, en español, segunda persona, tono ${TONE[s.profile.tone] || TONE.exigente}) que resuma este periodo de LifeOS. Sin emojis, sin comillas. Datos: ${JSON.stringify(stats).slice(0, 3000)}` }] });
       return send(res, 200, { text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim() });
     }
-    const system = `Eres el coach de Life OS de ${s.profile.name || 'el usuario'}. Hablas en español, tono ${TONE[s.profile.tone] || TONE.exigente}. Respuestas breves (máx. 120 palabras), concretas y basadas solo en el contexto. Si propones cambios en el plan, usa las herramientas: el usuario los verá y decidirá si aplicarlos. No inventes datos que no estén en el contexto. No des consejo médico ni financiero personalizado.\n\nCONTEXTO ACTUAL\n${E.coachContext(s, n, { whoop: user.whoop })}`;
+    const system = `Eres el coach de LifeOS de ${s.profile.name || 'el usuario'}. Hablas en español, tono ${TONE[s.profile.tone] || TONE.exigente}. Respuestas breves (máx. 120 palabras), concretas y basadas solo en el contexto. Si propones cambios en el plan, usa las herramientas: el usuario los verá y decidirá si aplicarlos. No inventes datos que no estén en el contexto. No des consejo médico ni financiero personalizado.\n\nCONTEXTO ACTUAL\n${E.coachContext(s, n, { whoop: user.whoop })}`;
     const msgs = messages.slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) })).filter(m => m.content);
     if (!msgs.length || msgs[0].role !== 'user') return send(res, 400, { error: 'Sin mensaje' });
     const j = await call({ system, tools: TOOLS, messages: msgs });
