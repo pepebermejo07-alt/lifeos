@@ -86,6 +86,8 @@ mq.addEventListener?.('change', () => { applyTheme(); });
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fc = (id) => id ? E.fColor(S, id) : 'var(--accent)';
+const KIND_EMO = { wake: '☀️', sleep: '🌙', meal: '🍽️', gym: '🏋️', workout: '💪', run: '🏃', core: '🧘', study: '📚', class: '🎓', exam: '📝', commute: '🚗', habit: '✨', project: '🧩', aptitud: '🃏', plan: '🗓️', close: '🌒', water: '💧', reminder: '🔔', task: '✅', party: '🎉', goal: '🎯', cal: '📅', fixed: '📌', read: '📖', free: '☕' };
+const emo = (b) => b.emoji || (/volunt/i.test(b.title) ? '🤝' : /lectur|leer/i.test(b.title) ? '📖' : /duolingo|idioma/i.test(b.title) ? '🦉' : /uñas/i.test(b.title) ? '💅' : /cartas|magia/i.test(b.title) ? '🃏' : /invers|ahorro/i.test(b.title) ? '📈' : KIND_EMO[b.kind] || '•');
 const fn = (id) => id ? E.fName(S, id) : '';
 const ED = () => S?.edition || 2027;
 const ic = (p, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -196,13 +198,16 @@ function viewHoy() {
   const lock = isToday ? E.lockStatus(S, n, { ...ctx(), plan: p }) : { locked: false };
   if (lock.locked) h += `<button class="banner" data-go="lock">${svgS(I.lock, 22)}<div class="grow"><b>Móvil bloqueado</b><br>${esc(lock.reasons[0].title)}${lock.reasons.length > 1 ? ` y ${lock.reasons.length - 1} más` : ''}</div><span class="muted">›</span></button>`;
   if (!isToday) h += `<div class="btns" style="margin:-4px 0 12px"><button class="btn sm" data-a="today">Volver a hoy</button></div>`;
-  h += `<div class="chips">${Object.entries(E.MODES).map(([k, l]) => `<button class="chip ${p.mode === k ? 'on' : ''}" data-a="mode" data-v="${k}" data-d="${d}">${l}</button>`).join('')}<button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} Salgo esta noche</button></div>`;
+  h += `<div class="chips"><button class="chip on" data-a="mode-pick" data-d="${d}">${E.MODES[p.mode] || 'Normal'} ${svgS(I.down, 12)}</button><button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} ${p.party ? 'Salgo ✓' : 'Salgo esta noche'}</button>${isToday ? `<button class="chip" data-go="focus">${svgS(I.bolt, 14)} Enfoque</button>` : ''}</div>`;
   if (p.notes.length) h += `<details class="card notes"><summary><span class="wh">${svgS(I.spark, 14)}<span>Plan ajustado</span></span><span class="sub" style="margin-left:8px">${p.notes.length} cambio${p.notes.length > 1 ? 's' : ''} por tu semana y tus objetivos</span><span class="right muted">›</span></summary>${p.notes.map(x => `<div class="note">• ${esc(x)}</div>`).join('')}</details>`;
   if (isToday) h += overdueBanner(p, n);
   h += bento(p, n, d, isToday);
   return h;
 }
 function liveCard(p, n) {
+  const fa = S.focus?.active;
+  if (fa) { const el = E.focusElapsed(fa); const goal = fa.minutes; const left = goal ? Math.max(0, goal - el) : null; const mm = Math.floor(goal ? left : el), ss = Math.floor(((goal ? left : el) * 60) % 60);
+    return `<div class="card live focusc" data-go="focus"><div class="kicker"><span class="dot pulse" style="--c:#BF5AF2"></span>${fa.pausedAt ? 'En pausa' : 'Enfoque'}${fa.subject ? ' · ' + esc(fa.subject) : ''}</div><div class="row" style="margin-top:6px"><div class="count">${mm}:${String(ss).padStart(2, '0')}</div><div class="btns right"><button class="btn" data-a="focus-pause">${fa.pausedAt ? 'Seguir' : 'Pausa'}</button><button class="btn primary" data-a="focus-stop">Terminar</button></div></div><div class="bar" style="--c:#BF5AF2;margin:14px 0 0"><i style="width:${goal ? Math.min(100, el / goal * 100) : 100}%"></i></div><div class="tiny" style="margin-top:8px">${goal ? `de ${goal} min` : 'sin límite'} · redes bloqueadas</div></div>`; }
   const { cur, next } = E.currentBlock(p, n.min);
   if (!cur) {
     const mins = next ? next.start - n.min : 0;
@@ -215,7 +220,7 @@ function liveCard(p, n) {
     <h2>${esc(cur.title)}</h2><div class="sub ellipsis">${E.fmt(cur.start)}–${E.fmt(cur.end)}${cur.detail ? ' · ' + esc(cur.detail) : ''}</div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="row"><div class="count">${mm >= 60 ? Math.floor(mm / 60) + ':' + String(mm % 60).padStart(2, '0') : mm}:${String(ss).padStart(2, '0')}</div>
-    <div class="btns right">${cur.checkable ? (E.isDoneLike(st) ? `<button class="btn tint" data-a="done" data-id="${cur.id}" data-d="${p.date}">Hecho ✓</button>` : `<button class="btn" data-a="excuse-block" data-id="${cur.id}" data-d="${p.date}">Justificar</button><button class="btn primary" data-a="done" data-id="${cur.id}" data-d="${p.date}">Hecho</button>`) : ''}${cur.url && !cur.checkable ? `<a class="btn" href="${esc(cur.url)}">Abrir</a>` : ''}</div></div>
+    <div class="btns right">${cur.checkable ? (E.isDoneLike(st) ? `<button class="btn tint" data-a="done" data-id="${cur.id}" data-d="${p.date}">Hecho ✓</button>` : `${focusable(cur) ? `<button class="btn" data-a="focus-block" data-id="${cur.id}" data-d="${p.date}" aria-label="Empezar enfoque">${svgS(I.bolt, 16)}</button>` : `<button class="btn" data-a="excuse-block" data-id="${cur.id}" data-d="${p.date}">Justificar</button>`}<button class="btn primary" data-a="done" data-id="${cur.id}" data-d="${p.date}">Hecho</button>`) : ''}${cur.url && !cur.checkable ? `<a class="btn" href="${esc(cur.url)}">Abrir</a>` : ''}</div></div>
     ${next ? `<div class="next"><span class="dot" style="--c:${fc(next.faction)}"></span>Después <b>${esc(next.title)}</b><span class="right num">${E.fmt(next.start)}</span></div>` : ''}</div>`;
 }
 function ringsCard(p) {
@@ -238,17 +243,23 @@ function nutritionCard(d) {
     <div class="btns" style="margin-top:12px"><button class="btn sm" data-a="water" data-v="250">+ 250 ml</button><button class="btn sm" data-a="water" data-v="500">+ 500 ml</button><span class="sub right" style="align-self:center">${log.length} comida${log.length === 1 ? '' : 's'}</span></div></div>`;
 }
 function itemRow(b, d, nowMin, opts = {}) {
-  const st = b.status; const done = E.isDoneLike(st);
-  const cls = ['item', !opts.edit && b.end <= nowMin ? 'past' : '', !opts.edit && b.start <= nowMin && b.end > nowMin ? 'now' : '', done ? 'done' : '', b.checkable ? '' : 'passive'].join(' ');
+  const st = b.status; const done = E.isDoneLike(st); const dur = b.end - b.start;
+  const isNow = !opts.edit && b.start <= nowMin && b.end > nowMin; const past = !opts.edit && b.end <= nowMin;
+  const cls = ['item', past ? 'past' : '', isNow ? 'now' : '', done ? 'done' : '', b.checkable ? '' : 'passive'].join(' ');
   const open = !opts.edit && expanded === d + b.id; const items = (b.detail || '').split(' · ');
+  const prog = isNow ? Math.round((nowMin - b.start) / (dur || 1) * 100) : done ? 100 : 0;
   const right = opts.edit ? (b.kind === 'plan' ? '<span></span>' : `<button class="btn sm" data-a="pl-rm" data-id="${b.id}" data-d="${d}">Quitar</button>`)
     : b.checkable ? `<button class="check ${done ? (st === 'excused' ? 'ex' : 'on') : ''}" data-a="${b.kind === 'plan' ? 'goplan' : 'done'}" data-id="${b.id}" data-d="${d}" aria-label="Marcar">${st === 'done' ? I.check.replace('currentColor', '#fff') : ''}</button>` : '<span></span>';
-  return `<div class="${cls}" style="--c:${fc(b.faction)}" ${opts.edit ? '' : `data-a="expand" data-id="${b.id}" data-d="${d}"`}>
-    <div class="t">${E.fmt(b.start)}<small>${b.end - b.start >= 10 ? E.fmt(b.end) : ''}</small></div><div class="stripe"></div>
-    <div class="grow"><div class="name">${esc(b.title)}${b.critical && !done ? '<span class="tag">Crítico</span>' : ''}${st === 'excused' ? '<span class="tag y">Justificado</span>' : ''}${st === 'done' && S.log?.[d]?.blocks?.[b.id]?.source ? `<span class="tag g">${E.SOURCES[S.log[d].blocks[b.id].source] || 'Auto'}</span>` : ''}</div>${b.detail && !open ? `<div class="det ellipsis">${esc(b.detail)}</div>` : ''}</div>${right}
+  const src = st === 'done' && S.log?.[d]?.blocks?.[b.id]?.source;
+  const h = Math.round(Math.min(132, Math.max(54, 40 + dur * .55)));
+  return `<div class="${cls}" style="--c:${fc(b.faction)};--h:${h}px;--p:${prog}%" ${opts.edit ? '' : `data-a="expand" data-id="${b.id}" data-d="${d}"`}>
+    <div class="t">${E.fmt(b.start)}${dur >= 10 ? `<small>${dur >= 60 ? Math.floor(dur / 60) + ' h' + (dur % 60 ? ' ' + dur % 60 : '') : dur + ' min'}</small>` : ''}</div>
+    <div class="node"><span>${emo(b)}</span></div>
+    <div class="grow body"><div class="name">${esc(b.title)}${b.critical && !done ? '<span class="tag">Crítico</span>' : ''}${st === 'excused' ? '<span class="tag y">Justificado</span>' : ''}${src ? `<span class="tag g">${E.SOURCES[src] || 'Auto'}</span>` : ''}</div>${b.detail && !open ? `<div class="det ellipsis">${esc(b.detail)}</div>` : ''}${isNow ? `<div class="det num" style="color:var(--c)">quedan ${b.end - nowMin} min</div>` : ''}</div>${right}
     ${open ? `<div class="expand">${items.length > 2 ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(b.detail || '')}
-      <div class="btns" style="margin-top:8px">${b.checkable && !done && b.kind !== 'plan' ? `<button class="btn sm" data-a="excuse-block" data-id="${b.id}" data-d="${d}">Justificar</button>` : ''}${b.kind === 'gym' && E.mod(S, 'training') ? `<button class="btn sm tint" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm tint" data-a="meal-add" data-m="${esc(b.title)}">Registrar comida</button>` : ''}${b.url ? `<a class="btn sm" href="${esc(b.url)}">Abrir</a>` : ''}${b.projectId ? `<button class="btn sm" data-a="proj-log" data-id="${b.projectId}">Registrar avance</button>` : ''}</div></div>` : ''}</div>`;
+      <div class="btns" style="margin-top:8px">${focusable(b) && !done ? `<button class="btn sm primary" data-a="focus-block" data-id="${b.id}" data-d="${d}">Empezar enfoque</button>` : ''}${b.checkable && !done && b.kind !== 'plan' ? `<button class="btn sm" data-a="excuse-block" data-id="${b.id}" data-d="${d}">Justificar</button>` : ''}${b.kind === 'gym' && E.mod(S, 'training') ? `<button class="btn sm tint" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm tint" data-a="meal-add" data-m="${esc(b.title)}">Registrar comida</button>` : ''}${b.url ? `<a class="btn sm" href="${esc(b.url)}">Abrir</a>` : ''}${b.projectId ? `<button class="btn sm" data-a="proj-log" data-id="${b.projectId}">Registrar avance</button>` : ''}</div></div>` : ''}</div>`;
 }
+const focusable = (b) => b.checkable && ['study', 'project', 'aptitud', 'habit', 'task', 'exam', 'fixed'].includes(b.kind) && !/volunt/i.test(b.title);
 
 // ───────── SEMANA ─────────
 function viewSemana() {
@@ -348,6 +359,8 @@ function viewAno() {
   const n = now(); const yp = Math.max(0, Math.min(100, Math.round(E.diffDays(n.date, `${ED()}-01-01`) / 365 * 100)));
   let h = header(`LifeOS ${String(ED()).slice(2)} · ${yp}% del año`, `Mi ${ED()}`);
   if (E.isActive(S, n.date) || Object.keys(S.weeks || {}).length) h += `<div class="card"><div class="wh">${svgS(I.cal, 14)}<span>${ED()} en días</span><span class="right">${yp}%</span></div><div style="margin-top:10px">${yearInDays(n)}</div></div>` + lifeWheel(n);
+  { const R = E.readingStats(S, n.date); const fw = E.focusWeek(S, n.date); let fy = 0; for (const x of S.focus?.sessions || []) if (x.date.startsWith(String(ED()))) fy += x.min;
+    h += `<div class="widgets"><button class="widget tile" data-go="lectura" style="text-align:left"><div class="k">${svgS(I.book, 14)} Lectura</div><div><div class="v">${R.year}<small> libros</small></div><div class="sub ellipsis">${R.reading[0] ? esc(R.reading[0].title) : 'Abrir biblioteca'}</div></div></button><button class="widget tile" data-go="focus" style="text-align:left"><div class="k">${svgS(I.bolt, 14)} Enfoque</div><div><div class="v">${Math.round(fy / 60)}<small> h en ${ED()}</small></div><div class="sub">${Math.round(fw.total / 6) / 10} h esta semana</div></div></button></div>`; }
   h += `<div class="section">Objetivos <button class="btn sm tint" data-a="goal-new">Añadir</button></div>`;
   const gs = S.goals || [];
   if (!gs.length) h += `<div class="card empty">Aún no hay objetivos. Los pones tú: por ejemplo «Leer 10 libros» o «Correr 10 km».</div>`;
@@ -491,34 +504,11 @@ function viewAjustes() {
   if (E.mod(S, 'finance')) h += `<div class="section">Finanzas</div><div class="list">${li('', '', 'Objetivo de ahorro (€)', bind('finance.cushionTarget', 'number'), '')}${li('', '', 'Aportación semanal (€)', bind('finance.weeklyAmount', 'number'), '')}${li('', '', 'Nota (dónde)', bind('finance.weeklyNote'), '')}</div>`;
   h += `<div class="section">Avisos</div><div class="list">${li(I.bell, '#FF3B30', 'Notificaciones en este iPhone', `<button class="btn sm tint" data-a="push">Activar</button>`)}
     <div class="li"><div class="grow"><div class="seg">${['constante', 'moderada', 'clave'].map(k => `<button class="${S.settings.notify.intensity === k ? 'on' : ''}" data-a="intensity" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div></div></div>`;
-  h += `<div class="section">Bloqueo</div><div class="list">${li(I.lock, '#FF3B30', 'Activado', bind('settings.lock.enabled', 'checkbox'))}${li('', '', 'Si fallo un bloque crítico', bind('settings.lock.weekdayCritical', 'checkbox'), '')}${li('', '', 'Si vence un hito que bloquea', bind('settings.lock.milestones', 'checkbox'), '')}${li('', '', 'Margen tras el bloque (min)', bind('settings.lock.graceMin', 'number'), '')}${li('', '', 'Mínimo semanal (%)', bind('settings.lock.weeklyMin', 'number'), '')}${li('', '', 'Aperturas al día', bind('settings.lock.opensLimit', 'number'), '')}${li('', '', 'Minutos de pantalla al día (0 = sin límite)', bind('settings.lock.usageLimit', 'number'), '')}${li('', '', 'Modo foco: bloquear redes durante estudio y bloques críticos', bind('settings.lock.focusLock', 'checkbox'), '')}${li('', '', 'Domingo sin planificar, desde', bind('settings.lock.sundayAt', 'time'), '')}${li('', '', 'Una excusa desbloquea (min)', bind('settings.lock.excuseMinutes', 'number'), '')}</div>`;
+  h += `<div class="section">Bloqueo</div><div class="list">${li(I.lock, '#FF3B30', 'Activado', bind('settings.lock.enabled', 'checkbox'))}${li('', '', 'Si fallo un bloque crítico', bind('settings.lock.weekdayCritical', 'checkbox'), '')}${li('', '', 'Si vence un hito que bloquea', bind('settings.lock.milestones', 'checkbox'), '')}${li('', '', 'Margen tras el bloque (min)', bind('settings.lock.graceMin', 'number'), '')}${li('', '', 'Mínimo semanal (%)', bind('settings.lock.weeklyMin', 'number'), '')}${li('', '', 'Aperturas al día', bind('settings.lock.opensLimit', 'number'), '')}${li('', '', 'Minutos de pantalla al día (0 = sin límite)', bind('settings.lock.usageLimit', 'number'), '')}${li('', '', 'Pausa consciente antes de abrir redes', bind('settings.lock.pause', 'checkbox'), '')}${li('', '', 'Tras la pausa, no preguntar en (min)', bind('settings.lock.passMin', 'number', 'placeholder="10"'), '')}${li('', '', 'Bloquear redes con el enfoque en marcha', `<input class="toggle" type="checkbox" data-bind="settings.lock.focusTimerLock" ${S.settings.lock.focusTimerLock !== false ? 'checked' : ''}>`, '')}${li('', '', 'Bloquear redes en bloques de estudio y críticos', bind('settings.lock.focusLock', 'checkbox'), '')}${li('', '', 'Domingo sin planificar, desde', bind('settings.lock.sundayAt', 'time'), '')}${li('', '', 'Una excusa desbloquea (min)', bind('settings.lock.excuseMinutes', 'number'), '')}</div>`;
   const lockUrl = `${base}/api/lock?u=${UID}&app=`; const vu = `${base}/api/voice?u=${UID}&cmd=`;
   const copyRow = (label, v) => `<label class="lab">${label}</label><div class="row"><input class="field" readonly value="${esc(v)}"><button class="btn sm" data-a="copy" data-v="${esc(v)}">Copiar</button></div>`;
-  const step = (n, t) => `<li><b>${n}</b> ${t}</li>`;
-  h += `<div class="section">Atajos de iPhone <button class="btn sm tint" data-a="test-lock">Probar</button></div>
-    <div class="card"><div class="wh">${svgS(I.lock, 14)}<span>1 · Bloqueo al abrir apps</span></div><ol class="howto">
-      ${step('Atajos → Automatización → +', '→ <b>App</b>. Elige las apps (Instagram, TikTok, X, YouTube…). Marca <b>Se abre</b> y <b>Ejecutar inmediatamente</b>.')}
-      ${step('Obtener contenido de URL', 'con la URL de abajo. Al final pon el nombre de la app (ej. <code>Instagram</code>).')}
-      ${step('Si', '<i>Contenido de URL</i> <b>contiene</b> <code>LOCKED</code>:')}
-      ${step('→ Mostrar notificación', 'con <i>Contenido de URL</i> (verás el motivo) y después <b>Abrir URL</b> con la de desbloqueo.')}</ol>
-      ${copyRow('URL de comprobación', lockUrl + 'Instagram')}${copyRow('URL de desbloqueo', `${base}/?u=${UID}#/lock`)}</div>
-    <div class="card"><div class="wh">${svgS(I.today, 14)}<span>2 · Tiempo de uso</span></div><div class="sub" style="margin-top:6px">iOS no deja leer el Tiempo de uso, pero sí avisar al cerrar una app. Con la apertura y el cierre calculo los minutos.</div><ol class="howto">
-      ${step('Nueva automatización → App', 'con las mismas apps. Marca solo <b>Se cierra</b> y <b>Ejecutar inmediatamente</b>.')}
-      ${step('Obtener contenido de URL', 'con esta URL y el nombre de la app al final. Nada más.')}</ol>${copyRow('URL de cierre', `${base}/api/lock?u=${UID}&ev=close&app=Instagram`)}
-      <div class="tiny" style="margin-top:8px">Pon el límite diario en Bloqueo → Minutos de pantalla al día.</div></div>
-    <div class="card"><div class="wh">${svgS(I.mic, 14)}<span>3 · Siri (también en CarPlay y el Watch)</span></div><div class="sub" style="margin-top:6px">Crea un atajo por frase. El nombre del atajo es lo que le dices a Siri.</div>
-      <div class="list" style="margin-top:12px">
-      <div class="li"><div class="grow"><b>«Justifica en LifeOS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL (esta URL + el texto) → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}excuse&text=">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Qué me toca»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}now">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Hecho en LifeOS»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}done">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Apunta en LifeOS»</b><div class="sub">Solicitar entrada → Codificar URL → Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}add&text=">Copiar</button></div>
-      <div class="li"><div class="grow"><b>«Cuánto móvil llevo»</b><div class="sub">Obtener contenido de URL → Mostrar resultado</div></div><button class="btn sm" data-a="copy" data-v="${esc(vu)}usage">Copiar</button></div></div>
-      <div class="tiny" style="margin-top:10px">Para tenerlos como botón: mantén pulsado el fondo de la pantalla de inicio → Editar → Añadir widget → Atajos.</div></div>
-    <div class="card"><div class="wh">${svgS(I.coin, 14)}<span>4 · Datos automáticos con Atajos</span></div><div class="sub" style="margin-top:6px">Para lo que no tiene API: Atajos manda el dato a LifeOS solo.</div><ol class="howto">
-      ${step('Gasto con tarjeta', 'Automatización → <b>Transacción</b> (Wallet) → tus tarjetas → Ejecutar inmediatamente. Acción: Obtener contenido de URL con la URL de abajo, poniendo <i>Importe</i> en v y <i>Comercio</i> en note.')}
-      ${step('Mindfulness (Salud)', 'Automatización diaria a las 23:00 → Buscar muestras de salud (Minutos de atención plena, hoy) → Calcular estadísticas (suma) → URL con <code>k=mindful</code>.')}
-      ${step('Cualquier otra cosa', 'Cambia <code>k</code> por la métrica: duoXp, pages, studyMin, papers, spend, balance, portfolio…')}</ol>
-      ${copyRow('URL de gasto', `${vu}log&k=spendCard&v=IMPORTE&note=COMERCIO`)}${copyRow('URL de mindfulness', `${vu}log&k=mindful&v=MINUTOS`)}</div>`;
+  const hc = shortcutHealth(); const okN = hc.filter(x => x.t).length;
+  h += `<div class="section">Atajos y Siri</div><div class="list"><button class="li ic" style="width:100%;text-align:left" data-go="atajos"><div class="ico" style="--c:#FF375F">${I.bolt}</div><div class="grow">Configurar y comprobar<div class="sub">${okN ? `${okN} de ${hc.length} funcionando` : 'Bloqueo, pausa, tiempo de uso y Siri'}</div></div><span class="chev">›</span></button></div>`;
   const byArea = {}; for (const C of CONNS) (byArea[C.area] ??= []).push(C);
   h += `<div class="section">Conexiones <small>${CONNS.filter(C => connStatus(C.p)).length + (SERVER.whoop?.updatedAt ? 1 : 0)} conectadas</small></div><div class="list">${li(I.heart, '#30D158', `Whoop<div class="sub">${SERVER.whoop?.updatedAt ? 'Recuperación, sueño y entrenos · ' + ago(SERVER.whoop.updatedAt) : 'Recuperación, sueño y entrenos'}</div>`, `<a class="btn sm" href="/api/whoop/login?u=${UID}">${SERVER.whoop?.updatedAt ? 'Reconectar' : 'Conectar'}</a>`)}
     ${CONNS.map(C => { const st = connStatus(C.p); return `<div class="li tap" data-a="conn" data-id="${C.p}"><span class="ico" style="--c:${C.c}">${svgS(I[C.icon], 16)}</span><div class="grow">${E.SOURCES[C.p]} <span class="tiny">· ${C.area}</span><div class="sub ellipsis" ${st?.bad ? 'style="color:var(--red)"' : ''}>${st ? esc(st.t) : esc(C.what)}</div></div><span class="btn sm">${st ? (st.bad ? 'Revisar' : 'Ver') : 'Conectar'}</span></div>`; }).join('')}
@@ -606,7 +596,9 @@ function viewClose() {
   const checks = E.mod(S, 'habits') ? (S.habits || []).filter(h => h.check) : [];
   let h = header(E.prettyDate(d), 'Cierre del día');
   h += daySummary(p);
-  h += `<div class="section">Pendiente</div><div class="timeline">${pending.length ? pending.map(b => itemRow(b, d, n.min)).join('') : '<div class="empty">Todo marcado.</div>'}</div>`;
+  const L0 = S.log?.[d] || {}; const MO = ['😞', '😕', '😐', '🙂', '😄'], EN = ['🪫', '😮‍💨', '🙂', '⚡️', '🚀'];
+  h += `<div class="section">¿Cómo ha ido?</div><div class="card"><div class="sub">Ánimo</div><div class="moods big">${MO.map((m, i) => `<button class="${L0.mood === i + 1 ? 'on' : ''}" data-a="close-mood" data-v="${i + 1}">${m}</button>`).join('')}</div><div class="sub" style="margin-top:12px">Energía</div><div class="moods big">${EN.map((m, i) => `<button class="${L0.energy === i + 1 ? 'on' : ''}" data-a="close-energy" data-v="${i + 1}">${m}</button>`).join('')}</div></div>
+  <div class="section">Pendiente</div><div class="timeline">${pending.length ? pending.map(b => itemRow(b, d, n.min)).join('') : '<div class="empty">Todo marcado.</div>'}</div>`;
   if (checks.length) h += `<div class="section">Comprobaciones</div><div class="list">${checks.map(c => { const on = S.log?.[d]?.blocks?.['check:' + c.id]?.status === 'done'; return `<div class="li"><div class="grow">${esc(c.title)}</div><button class="check ${on ? 'on' : ''}" style="--c:${fc(c.faction)}" data-a="check" data-id="${c.id}">${on ? I.check.replace('currentColor', '#fff') : ''}</button></div>`; }).join('')}</div>`;
   h += `<div class="section">¿Algo nuevo?</div><div class="card"><div class="sub" style="margin-bottom:10px">Exámenes, entregas, tareas, comidas… uno por línea.</div><textarea class="field" id="closecap" placeholder="examen macro 12 mayo a las 10:00"></textarea><div class="preview" id="closeprev"></div></div>`;
   const tp = plan(E.addDays(d, 1));
@@ -716,9 +708,11 @@ function viewEvolucion() {
     if (pd.some(x => x.v != null)) h += `<div class="section">Proteína <small>14 días</small></div><div class="card">${barChart(pd, { unit: ' g', labels: true, target: S.nutrition.targets?.protein || null, c: 'var(--green)', aria: 'Proteína diaria' })}</div>`; }
   const ud = SERVER.usage?.days || {}; if (Object.keys(ud).length) { const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: ud[d]?.minutes ?? null }); }
     h += `<div class="section">Tiempo de pantalla <small>14 días</small></div><div class="card">${barChart(pts, { unit: ' min', labels: true, target: S.settings.lock.usageLimit || null, aria: 'Minutos de pantalla al día' })}</div>`; }
-  const HX = SERVER.whoop?.history || {};
-  for (const [k, label, conv, unit] of [['studyMin', 'Estudio', v => Math.round(v / 6) / 10, ' h'], ['pages', 'Páginas leídas', v => v, ' pág'], ['duoXp', 'Duolingo', v => v, ' XP'], ['papers', 'Papers', v => v, ''], ['commits', 'Commits', v => v, ''], ['spend', 'Gasto', v => Math.round(v), ' €'], ['spendCard', 'Gasto con tarjeta', v => Math.round(v), ' €']]) {
-    if (!Object.values(HX).some(d => d[k])) continue; const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: HX[d]?.[k] != null ? conv(HX[d][k]) : null }); }
+  const ins = E.insights(S, n.date, ctx());
+  h += `<div class="section">Qué te sienta bien <small>${ins.need ? '' : ins.days + ' días'}</small></div><div class="card">${ins.need ? `<div class="sub">Apunta cómo estás al cerrar el día (o en el widget de Ánimo). Con ${ins.need} día${ins.need === 1 ? '' : 's'} más te enseño qué acompaña a tus mejores días.</div>` : ins.list.length ? ins.list.slice(0, 5).map(x => `<div class="ins"><span class="grow">${esc(x.name)}</span><span class="num tiny">${String(x.yes).replace('.', ',')} vs ${String(x.no).replace('.', ',')}</span><b class="num" style="color:${x.diff >= 0 ? 'var(--green)' : 'var(--red)'}">${x.diff > 0 ? '+' : ''}${String(x.diff).replace('.', ',')}</b></div>`).join('') + `<div class="tiny" style="margin-top:8px">Ánimo medio (1–5) los días con y sin cada cosa. Correlación, no causa.</div>` : '<div class="sub">Aún no hay suficiente variedad para comparar.</div>'}</div>`;
+  const HX = { ...(SERVER.whoop?.history || {}) }; for (const [dd, v] of Object.entries(E.localHist(S))) HX[dd] = { ...(HX[dd] || {}), ...v };
+  for (const [k, label, conv, unit] of [['studyMin', 'Enfoque', v => Math.round(v / 6) / 10, ' h'], ['mood', 'Ánimo', v => v, ''], ['pages', 'Páginas leídas', v => v, ' pág'], ['duoXp', 'Duolingo', v => v, ' XP'], ['papers', 'Papers', v => v, ''], ['commits', 'Commits', v => v, ''], ['spend', 'Gasto', v => Math.round(v), ' €'], ['spendCard', 'Gasto con tarjeta', v => Math.round(v), ' €']]) {
+    if (!Object.values(HX).some(d => d[k])) continue; if (k === 'pages' || k === 'studyMin' || k === 'mood') { /* datos propios */ } const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: HX[d]?.[k] != null ? conv(HX[d][k]) : null }); }
     h += `<div class="section">${label} <small>14 días · ${E.SOURCES[E.srcOf(k)]}</small></div><div class="card">${barChart(pts, { unit, labels: true, aria: label + ' por día' })}</div>`;
   }
   if (E.mod(S, 'habits') && (S.habits || []).length) h += `<div class="section">Hábitos <small>30 días</small></div><div class="list">${S.habits.map(x => { const id = (x.check ? 'check:' : 'habit:') + x.id; let c = 0; for (let i = 1; i <= 30; i++) if (S.log?.[E.addDays(n.date, -i)]?.blocks?.[id]?.status === 'done') c++; return `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow">${esc(x.title)}</div><span class="val num"><b style="color:var(--label)">${c}</b>/30 · racha ${E.streakOf(S, id, n.date)}</span></div>`; }).join('')}</div>`;
@@ -843,11 +837,8 @@ function compositeCard(g, pr) {
 // ───────── CONEXIONES ─────────
 const CONNS = [
   { p: 'duolingo', icon: 'flag', c: '#58CC02', area: 'Idiomas', what: 'Racha y XP de cada día. Marca solo tu hábito de Duolingo.', fields: [{ k: 'username', label: 'Tu usuario de Duolingo', ph: 'pepe123' }], steps: ['Abre Duolingo → Perfil. Tu usuario es el que sale debajo del nombre.', 'El perfil tiene que ser público (Ajustes → Privacidad).'] },
-  { p: 'hardcover', icon: 'book', c: '#6466F1', area: 'Lectura', what: 'Libros terminados, páginas por semana y lo que estás leyendo.', fields: [{ k: 'token', label: 'Token de la API', secret: true }], steps: ['Crea cuenta gratis en hardcover.app (importa tu Goodreads si tienes).', 'hardcover.app → Ajustes → Hardcover API → copia el token entero.', 'Actualiza tu progreso en su app; LifeOS lo lee solo.'], link: 'https://hardcover.app/account/api' },
-  { p: 'toggl', icon: 'cap', c: '#E57CD8', area: 'Estudio', what: 'Horas de estudio reales por asignatura (un proyecto por asignatura).', fields: [{ k: 'token', label: 'API token', secret: true }], steps: ['Crea cuenta gratis en Toggl Track y un proyecto por asignatura.', 'Pon el cronómetro al estudiar (app, widget o Atajos).', 'track.toggl.com/profile → API Token, abajo del todo.'], link: 'https://track.toggl.com/profile' },
   { p: 'zotero', icon: 'list', c: '#CC2936', area: 'Investigación', what: 'Papers que guardas cada semana y tu biblioteca total.', fields: [{ k: 'userId', label: 'User ID (número)' }, { k: 'key', label: 'API key', secret: true }], steps: ['zotero.org/settings/keys → arriba sale «Your userID».', '«Create new private key» → marca solo lectura → guarda.'], link: 'https://www.zotero.org/settings/keys' },
   { p: 'github', icon: 'grid', c: '#8E8E93', area: 'Proyectos', what: 'Commits por semana en tus proyectos.', fields: [{ k: 'username', label: 'Usuario de GitHub' }, { k: 'token', label: 'Token (opcional)', secret: true, optional: true }], steps: ['Con el usuario basta para repos públicos.', 'Para privados: GitHub → Settings → Developer settings → Fine-grained token de solo lectura.'] },
-  { p: 'hevy', icon: 'dumbbell', c: '#2C7EF8', area: 'Entreno', what: 'Tus sesiones de fuerza con volumen. Marca el bloque de gym solo.', fields: [{ k: 'key', label: 'API key', secret: true }], steps: ['Necesita Hevy Pro.', 'hevy.com → Settings → Developer → Generate API key.'], link: 'https://hevy.com/settings?developer' },
   { p: 'strava', icon: 'bolt', c: '#FC4C02', area: 'Entreno', oauth: true, env: 'STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET', what: 'Km corriendo y en bici. Por sus normas, el coach IA no ve estos datos.', steps: ['Desde 2026 Strava pide suscripción para usar su API.', 'strava.com/settings/api → crea una app. «Authorization Callback Domain»: lifeos-sage-eight.vercel.app', 'Copia Client ID y Client Secret en Vercel (Settings → Environment Variables) como STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET y vuelve a publicar.', 'Vuelve aquí y pulsa Conectar.'], link: 'https://www.strava.com/settings/api' },
   { p: 'bank', icon: 'coin', c: '#0A84FF', area: 'Finanzas', oauth: true, bank: true, env: 'EB_APP_ID y EB_PRIVATE_KEY', what: 'Saldo y gasto diario de tu cuenta (Revolut u otro banco), en solo lectura.', steps: ['Revolut no tiene API para cuentas personales; se entra por banca abierta (PSD2) con Enable Banking, gratis para tus propias cuentas.', 'enablebanking.com → Sign up → Control Panel → «Register new application», entorno Production. Redirect URL: https://lifeos-sage-eight.vercel.app/api/connect/bank/callback', 'Te descarga una clave privada (.pem). En Vercel crea EB_APP_ID (el id de la app) y EB_PRIVATE_KEY (pega el .pem entero) y vuelve a publicar.', 'En el Control Panel pulsa «Activate by linking accounts» y vincula tu Revolut.', 'Vuelve aquí, elige el banco y pulsa Conectar. Caduca a los 90 días; te avisaré.'], link: 'https://enablebanking.com/cp/applications' },
   { p: 'trading212', icon: 'up', c: '#1BA6E8', area: 'Inversión', what: 'Valor de tu cartera y beneficio.', fields: [{ k: 'key', label: 'API key', secret: true }, { k: 'secret', label: 'API secret', secret: true }], steps: ['Solo si inviertes en Trading 212 (Revolut no tiene API; para Revolut apunta el valor a mano o con Atajos).', 'App de Trading 212 → Ajustes → API (Beta) → Generar. Marca solo lectura de cuenta y cartera.'] },
@@ -856,7 +847,7 @@ const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 
 function connStatus(p) {
   const x = SERVER.whoop?.ext?.[p]; if (!x) return null;
   if (x.ok === false) return { bad: true, t: x.error || 'Error' };
-  const sum = { duolingo: () => `Racha ${x.streak} · ${x.today ? 'hecho hoy' : 'hoy sin hacer'}`, hardcover: () => `${x.year} ${x.year === 1 ? "libro" : "libros"} este año${x.reading?.[0] ? ' · ' + x.reading[0].title : ''}`, toggl: () => `${Math.round(E.metricValue('studyMin', now().date) / 6) / 10} h esta semana`, zotero: () => `${x.total} en tu biblioteca`, github: () => `${E.metricValue('commits', now().date)} commits esta semana`, hevy: () => x.last ? `Último: ${x.last.sport}` : 'Sin entrenos recientes', strava: () => `${E.metricValue('runKmW', now().date)} km esta semana`, bank: () => `${fmtEur(x.balance)} · ${fmtEur(x.week)} gastados en 7 días`, trading212: () => x.total != null ? `Cartera ${fmtEur(x.total)}` : 'Conectado' }[p];
+  const sum = { duolingo: () => `Racha ${x.streak} · ${x.today ? 'hecho hoy' : 'hoy sin hacer'}`, zotero: () => `${x.total} en tu biblioteca`, github: () => `${E.metricValue('commits', now().date)} commits esta semana`, strava: () => `${E.metricValue('runKmW', now().date)} km esta semana`, bank: () => `${fmtEur(x.balance)} · ${fmtEur(x.week)} gastados en 7 días`, trading212: () => x.total != null ? `Cartera ${fmtEur(x.total)}` : 'Conectado' }[p];
   return { t: (sum ? sum() : 'Conectado') + ' · ' + ago(x.at) };
 }
 const fmtEur = (v) => v == null ? '—' : Math.round(v).toLocaleString('es-ES') + ' €';
@@ -880,6 +871,102 @@ function connSheet(p) {
   };
 }
 
+// ───────── ATAJOS ─────────
+function shortcutHealth() {
+  const H = SERVER.usage?.health || {};
+  return [['open', 'Bloqueo y pausa al abrir'], ['close', 'Tiempo de uso al cerrar'], ['pass', 'Pausa consciente'], ['call:excuse', 'Siri · Justifica'], ['call:now', 'Siri · Qué me toca'], ['call:done', 'Siri · Hecho'], ['call:add', 'Siri · Apunta'], ['call:focus', 'Siri · Enfoque'], ['call:page', 'Siri · Página del libro'], ['call:mood', 'Siri · Cómo estoy'], ['call:log', 'Datos automáticos']].map(([k, name]) => ({ k, name, t: H[k] || (k === 'pass' ? H.skip : 0) || 0 }));
+}
+const sa = (c, name, param = '') => `<div class="sa"><span class="sai" style="--c:${c}"></span><b>${name}</b>${param ? `<span class="sap">${param}</span>` : ''}</div>`;
+const saIn = (inner) => `<div class="sain">${inner}</div>`;
+function viewAtajos() {
+  const base = location.origin; const lu = `${base}/api/lock?u=${UID}`; const vu = `${base}/api/voice?u=${UID}&cmd=`;
+  const copy = (label, v) => `<div class="cprow"><span class="tiny">${label}</span><code class="ellipsis">${esc(v.replace(base, ''))}</code><button class="btn sm" data-a="copy" data-v="${esc(v)}">Copiar</button></div>`;
+  const hc = shortcutHealth(); const B = '#0A84FF', G = '#8E8E93', O = '#FF9F0A', R = '#FF375F', P = '#5E5CE6';
+  let h = header('Ajustes', 'Atajos y Siri');
+  h += `<div class="card"><div class="row"><div class="grow"><b>Comprobación</b><div class="sub">Cada vez que un atajo llama a LifeOS queda apuntado aquí.</div></div><button class="btn sm tint" data-a="test-lock">Probar ahora</button></div><div class="hlist">${hc.map(x => `<div class="hrow"><span class="hdot ${x.t ? 'ok' : ''}"></span><span class="grow">${x.name}</span><span class="tiny">${x.t ? ago(x.t) : 'sin usar'}</span></div>`).join('')}</div></div>`;
+  h += `<div class="banner info" style="cursor:default">${svgS(I.spark, 22)}<div class="grow"><b>Antes de empezar</b><br>En cada automatización marca <b>Ejecutar inmediatamente</b> y desactiva <b>Notificar al ejecutar</b>. Las URL llevan tu ID: no las compartas.</div></div>`;
+
+  h += `<div class="section">1 · Pausa y bloqueo <small>automatización</small></div><div class="card"><div class="sub">Al abrir Instagram, TikTok… LifeOS decide: si toca bloquear, te saca; si tienes la <b>pausa consciente</b> activada, te enseña qué toca y te pregunta para qué entras. Si eliges entrar, no vuelve a preguntar en ${S.settings.lock.passMin || 10} min.</div>
+    <div class="tiny" style="margin:12px 0 6px">Atajos → Automatización → + → <b>App</b> → elige las apps → <b>Se abre</b> → Siguiente → Nueva automatización en blanco:</div>
+    <div class="sflow">${sa(B, 'Obtener contenido de URL', 'URL de abajo')}${sa(G, 'Si', 'Contenido de URL · contiene · LOCKED')}${saIn(sa(R, 'Mostrar notificación', 'Contenido de URL') + sa(G, 'Ir a la pantalla de inicio'))}${sa(G, 'De lo contrario')}${saIn(sa(G, 'Si', 'Contenido de URL · contiene · PAUSE') + saIn(sa(O, 'Elegir del menú', 'Contenido de URL · «Entrar» / «Mejor no»') + `<div class="tiny" style="margin:4px 0 2px 6px">Entrar:</div>` + saIn(sa(O, 'Solicitar entrada', '¿Para qué entras?') + sa(G, 'Codificar URL', 'Entrada proporcionada') + sa(B, 'Obtener contenido de URL', 'URL de «entrar» + URL codificada')) + `<div class="tiny" style="margin:4px 0 2px 6px">Mejor no:</div>` + saIn(sa(B, 'Obtener contenido de URL', 'URL de «mejor no»') + sa(R, 'Mostrar notificación', 'Contenido de URL') + sa(G, 'Ir a la pantalla de inicio')) + sa(G, 'Fin del menú')) + sa(G, 'Fin de si'))}${sa(G, 'Fin de si')}</div>
+    ${copy('Comprobar', `${lu}&app=Instagram`)}${copy('Entrar', `${lu}&app=Instagram&ev=pass&why=`)}${copy('Mejor no', `${lu}&app=Instagram&ev=skip`)}
+    <div class="tiny" style="margin-top:8px">Cambia <code>Instagram</code> por el nombre de cada app (una automatización por app, o una para todas con <code>app=Redes</code>). Si no quieres la pausa, basta con la parte del «Si … LOCKED».</div></div>`;
+  h += `<div class="section">2 · Tiempo de uso <small>automatización</small></div><div class="card"><div class="sub">iOS no deja leer Tiempo de uso. Con la hora de apertura y de cierre calculo los minutos de cada app.</div>
+    <div class="tiny" style="margin:12px 0 6px">Automatización → + → <b>App</b> → las mismas apps → solo <b>Se cierra</b>:</div><div class="sflow">${sa(B, 'Obtener contenido de URL', 'URL de abajo')}</div>${copy('Cerrar', `${lu}&app=Instagram&ev=close`)}</div>`;
+  const siri = [['«Justifica en LifeOS»', [sa(O, 'Dictar texto'), sa(G, 'Codificar URL', 'Texto dictado'), sa(B, 'Obtener contenido de URL', 'URL + URL codificada'), sa(P, 'Mostrar resultado', 'Contenido de URL')], `${vu}excuse&text=`],
+    ['«Qué me toca»', [sa(B, 'Obtener contenido de URL'), sa(P, 'Mostrar resultado')], `${vu}now`], ['«Hecho en LifeOS»', [sa(B, 'Obtener contenido de URL'), sa(P, 'Mostrar resultado')], `${vu}done`],
+    ['«Apunta en LifeOS»', [sa(O, 'Dictar texto'), sa(G, 'Codificar URL'), sa(B, 'Obtener contenido de URL'), sa(P, 'Mostrar resultado')], `${vu}add&text=`],
+    ['«Empieza a estudiar»', [sa(O, 'Dictar texto', 'opcional: la asignatura'), sa(G, 'Codificar URL'), sa(B, 'Obtener contenido de URL', '…&min=50 si quieres límite'), sa(P, 'Mostrar resultado')], `${vu}focus&text=`],
+    ['«Para el enfoque»', [sa(B, 'Obtener contenido de URL'), sa(P, 'Mostrar resultado')], `${vu}stop`],
+    ['«Voy por la página»', [sa(O, 'Solicitar entrada', 'Número'), sa(B, 'Obtener contenido de URL', 'URL + Entrada proporcionada'), sa(P, 'Mostrar resultado')], `${vu}page&v=`],
+    ['«Cómo estoy»', [sa(O, 'Elegir del menú', '1 · 2 · 3 · 4 · 5'), sa(B, 'Obtener contenido de URL', 'URL + Elemento elegido'), sa(P, 'Mostrar resultado')], `${vu}mood&v=`],
+    ['«Cuánto móvil llevo»', [sa(B, 'Obtener contenido de URL'), sa(P, 'Mostrar resultado')], `${vu}usage`]];
+  h += `<div class="section">3 · Siri <small>CarPlay y Watch también</small></div><div class="sub" style="margin:-4px 4px 10px">Un atajo por frase: el nombre del atajo es lo que dices. Siri lee la respuesta en voz alta.</div>${siri.map(([name, fl, url]) => `<details class="card shc"><summary><b>${name}</b><span class="right muted">›</span></summary><div class="sflow" style="margin-top:10px">${fl.join('')}</div>${copy('URL', url)}</details>`).join('')}`;
+  h += `<div class="section">4 · Datos automáticos</div><div class="card"><div class="sub"><b>Gasto con Apple Pay</b>: Automatización → <b>Transacción</b> → tus tarjetas.</div><div class="sflow" style="margin-top:8px">${sa(B, 'Obtener contenido de URL', 'v = Importe · note = Comercio')}</div>${copy('URL', `${vu}log&k=spendCard&v=&note=`)}
+    <div class="sub" style="margin-top:14px"><b>Mindfulness de Salud</b>: Automatización → <b>Hora del día</b> 23:00.</div><div class="sflow" style="margin-top:8px">${sa('#FF2D55', 'Buscar muestras de salud', 'Atención plena · hoy')}${sa(G, 'Calcular estadísticas', 'Suma')}${sa(B, 'Obtener contenido de URL', 'v = Suma')}</div>${copy('URL', `${vu}log&k=mindful&v=`)}</div>
+    <div class="tiny center" style="margin:16px 0">Botón en la pantalla de inicio: mantén pulsado el fondo → Editar → Añadir widget → Atajos.</div>`;
+  return h;
+}
+
+// ───────── ENFOQUE ─────────
+const FX = { subject: '', min: 25 };
+function focusRing(pct, size = 264) { const sw = 14, r = (size - sw) / 2, c = 2 * Math.PI * r; return `<svg width="${size}" height="${size}" class="fring"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="${sw}"/><circle id="farc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#fg)" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct / 100))}" transform="rotate(-90 ${size / 2} ${size / 2})"/><defs><linearGradient id="fg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#BF5AF2"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs></svg>`; }
+function focusParts() { const fa = S.focus?.active; const el = E.focusElapsed(fa); const goal = fa?.minutes; const t = goal ? Math.max(0, goal - el) : el; return { fa, el, goal, pct: goal ? el / goal * 100 : (el % 60) / 60 * 100, mm: Math.floor(t), ss: Math.floor((t * 60) % 60) }; }
+function updateFocusClock() { const f = focusParts(); if (!f.fa) return; const el = $('#fclock'); if (el) el.textContent = `${f.mm}:${String(f.ss).padStart(2, '0')}`; const arc = $('#farc'); if (arc) { const c = Number(arc.getAttribute('stroke-dasharray')); arc.setAttribute('stroke-dashoffset', c * (1 - Math.min(1, f.pct / 100))); } if (f.goal && f.el >= f.goal && !FX.rang) { FX.rang = true; navigator.vibrate?.([30, 60, 30]); toast('Enfoque completado · descansa'); } }
+function viewFocus() {
+  const n = now(); const f = focusParts(); const fw = E.focusWeek(S, n.date); const subs = E.focusSubjects(S, n.date);
+  const { cur } = E.currentBlock(plan(n.date), n.min); if (!f.fa) FX.rang = false;
+  if (!f.fa && !FX.subject && cur && focusable(cur)) FX.subject = cur.subjectName || cur.title;
+  let h = `<div class="focusv"><div class="row"><button class="btn sm glassbtn" data-go="hoy">Cerrar</button><span class="right tiny" style="color:rgba(255,255,255,.6)">${Math.round(fw.total / 6) / 10} h esta semana</span></div>
+    <div class="fcenter">${focusRing(f.fa ? f.pct : 0)}<div class="fin"><div class="fsub">${f.fa ? (f.fa.pausedAt ? 'En pausa' : esc(f.fa.subject || 'Enfoque')) : 'Listo para empezar'}</div><div class="fclock num" id="fclock">${f.fa ? `${f.mm}:${String(f.ss).padStart(2, '0')}` : (FX.min ? FX.min + ':00' : '0:00')}</div><div class="fsub">${f.fa ? (f.goal ? `de ${f.goal} min` : 'sin límite') : FX.min ? FX.min + ' minutos' : 'cronómetro libre'}</div></div></div>`;
+  if (f.fa) h += `<div class="btns center" style="justify-content:center;gap:12px"><button class="btn glassbtn big" data-a="focus-pause">${f.fa.pausedAt ? 'Seguir' : 'Pausa'}</button><button class="btn big" style="background:#fff;color:#000" data-a="focus-stop">Terminar</button></div>
+    <div class="tiny center" style="color:rgba(255,255,255,.55);margin-top:16px">Instagram, TikTok y las demás apps vigiladas están bloqueadas mientras dure.${f.fa.blockId ? ' Al terminar se marca el bloque.' : ''}</div>`;
+  else h += `<div class="fpick"><div class="fl">¿En qué?</div><div class="chips" style="margin:0 -22px 10px;padding:2px 22px">${subs.map(x => `<button class="chip glasschip ${FX.subject === x ? 'on' : ''}" data-a="fx-subj" data-v="${esc(x)}">${esc(x)}</button>`).join('') || ''}</div>
+      <input class="field glassfield" id="fsubj" placeholder="O escribe: Macro tema 3, Andiron…" value="${esc(subs.includes(FX.subject) ? '' : FX.subject)}">
+      <div class="fl" style="margin-top:18px">¿Cuánto?</div><div class="seg glassseg">${[[25, '25'], [50, '50'], [90, '90'], [0, 'Libre']].map(([m, l]) => `<button class="${(FX.min || 0) === m ? 'on' : ''}" data-a="fx-min" data-v="${m}">${l}${m ? ' min' : ''}</button>`).join('')}</div>
+      <button class="btn block" style="margin-top:22px;background:#fff;color:#000" data-a="focus-go">Empezar</button></div>`;
+  const by = Object.entries(fw.by); if (by.length) { const mx = Math.max(...by.map(x => x[1])); h += `<div class="fweek"><div class="fl">Esta semana</div>${by.slice(0, 6).map(([k, v]) => `<div class="fbar"><span class="ellipsis">${esc(k)}</span><i style="width:${Math.max(6, v / mx * 100)}%"></i><b class="num">${Math.round(v / 6) / 10} h</b></div>`).join('')}</div>`; }
+  return h + `</div>`;
+}
+
+// ───────── LECTURA ─────────
+const cover = (b, w = 56) => b?.cover ? `<img class="cover" style="width:${w}px" src="${esc(b.cover)}" alt="" loading="lazy">` : `<div class="cover ph" style="width:${w}px;--c:${['#FF9F0A', '#5E5CE6', '#30D158', '#FF375F', '#64D2FF'][(b?.title || '').length % 5]}"><span>${esc((b?.title || '?').slice(0, 1))}</span></div>`;
+function viewLectura() {
+  const n = now(); const R = E.readingStats(S, n.date);
+  let h = header('Lectura', 'Biblioteca');
+  h += `<div class="card"><div class="kv"><div><b>${R.year}</b><span>libros ${n.date.slice(0, 4)}</span></div><div><b>${R.week}</b><span>páginas semana</span></div><div><b>${R.streak}</b><span>días seguidos</span></div></div></div>`;
+  h += `<div class="section">Leyendo <button class="btn sm tint" data-a="book-add">Añadir</button></div>`;
+  h += R.reading.length ? R.reading.map(b => { const pct = b.pages ? Math.round((b.cur || 0) / b.pages * 100) : 0; const left = b.pages ? b.pages - (b.cur || 0) : null; const days = left && R.avgDay ? Math.ceil(left / R.avgDay) : null;
+    return `<div class="card bookc"><div class="row" style="align-items:flex-start;gap:16px">${cover(b, 72)}<div class="grow"><div style="font-weight:700;font-size:18px;line-height:1.2">${esc(b.title)}</div><div class="sub">${esc(b.author || '')}</div><div class="row tiny" style="margin-top:12px"><span class="num">pág. ${b.cur || 0}${b.pages ? ' / ' + b.pages : ''}</span><span class="right">${pct}%</span></div><div class="bar" style="margin-top:6px;--c:var(--orange)"><i style="width:${pct}%"></i></div>${days ? `<div class="tiny" style="margin-top:6px">A tu ritmo, lo acabas en ${days} día${days === 1 ? '' : 's'}</div>` : ''}</div></div>
+      <div class="btns" style="margin-top:14px"><button class="btn sm primary" data-a="book-page" data-id="${b.id}">Voy por la página…</button><button class="btn sm" data-a="book-edit" data-id="${b.id}">Editar</button></div></div>`; }).join('') : `<div class="card empty">Nada empezado. Añade lo que lees y apunta por qué página vas: el resto lo cuenta LifeOS.</div>`;
+  if (R.queue.length) h += `<div class="section">Pendientes</div><div class="list">${R.queue.map(b => `<div class="li">${cover(b, 34)}<div class="grow"><div class="ellipsis">${esc(b.title)}</div><div class="sub">${esc(b.author || '')}</div></div><button class="btn sm" data-a="book-start" data-id="${b.id}">Empezar</button></div>`).join('')}</div>`;
+  if (R.done.length) h += `<div class="section">Terminados</div><div class="shelf">${R.done.slice().reverse().map(b => `<button class="shelfb" data-a="book-edit" data-id="${b.id}">${cover(b, 64)}<span class="tiny ellipsis">${esc(b.title)}</span></button>`).join('')}</div>`;
+  const pts = []; for (let i = 13; i >= 0; i--) { const dd = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(dd, { dow: false }), short: E.DOW_SHORT[E.isoDow(dd) - 1], v: S.reading?.log?.[dd] ?? null }); }
+  if (pts.some(x => x.v)) h += `<div class="section">Páginas <small>14 días</small></div><div class="card">${barChart(pts, { unit: ' pág', labels: true, aria: 'Páginas por día' })}</div>`;
+  return h;
+}
+function bookSheet(b) {
+  const sh = sheet(`<h3>${b ? 'Editar libro' : 'Añadir libro'}</h3>${b ? '' : `<div class="sub">Busca el título y elige; rellena autor, páginas y portada.</div>`}<form data-sheet="book" data-id="${b?.id || ''}">
+    <label class="lab">Título</label><input class="field" name="title" value="${esc(b?.title || '')}" required autocomplete="off"><div id="olres" class="olres"></div>
+    <label class="lab">Autor</label><input class="field" name="author" value="${esc(b?.author || '')}">
+    <div class="grid2"><div><label class="lab">Páginas</label><input class="field" name="pages" type="number" inputmode="numeric" value="${b?.pages || ''}"></div><div><label class="lab">Estado</label><select class="field" name="status">${[['reading', 'Leyendo'], ['queue', 'Pendiente'], ['done', 'Terminado']].map(([k, l]) => `<option value="${k}" ${(b?.status || 'reading') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <input type="hidden" name="cover" value="${esc(b?.cover || '')}"><div style="margin-top:18px"><button class="btn primary block">Guardar</button></div>${b ? `<div style="margin-top:10px"><button type="button" class="btn danger block" id="bdel">Quitar de la biblioteca</button></div>` : ''}</form>`);
+  const f = sh.querySelector('form'); let t;
+  f.title.oninput = () => { clearTimeout(t); const q = f.title.value.trim(); if (q.length < 3 || b) return; t = setTimeout(async () => {
+    try { const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=5&fields=title,author_name,number_of_pages_median,cover_i&lang=es`).then(r => r.json());
+      $('#olres').innerHTML = (r.docs || []).map((d, i) => `<button type="button" class="olr" data-i="${i}">${d.cover_i ? `<img src="https://covers.openlibrary.org/b/id/${d.cover_i}-S.jpg" alt="">` : '<span class="cover ph" style="width:28px"></span>'}<span class="grow"><b>${esc(d.title)}</b><br><span class="tiny">${esc((d.author_name || [])[0] || '')}${d.number_of_pages_median ? ' · ' + d.number_of_pages_median + ' pág.' : ''}</span></span></button>`).join('');
+      $('#olres').querySelectorAll('.olr').forEach(el => el.onclick = () => { const d = r.docs[Number(el.dataset.i)]; f.title.value = d.title; f.author.value = (d.author_name || [])[0] || ''; if (d.number_of_pages_median) f.pages.value = d.number_of_pages_median; f.cover.value = d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : ''; $('#olres').innerHTML = ''; });
+    } catch { } }, 350); };
+  const del = sh.querySelector('#bdel'); if (del) del.onclick = () => { tomb(b.id); S.reading.books = S.reading.books.filter(x => x.id !== b.id); closeSheet(); save(); };
+}
+function pageSheet(id) {
+  const b = (S.reading?.books || []).find(x => x.id === id); if (!b) return;
+  const sh = sheet(`<h3>${esc(b.title)}</h3><div class="sub">Ibas por la página ${b.cur || 0}${b.pages ? ' de ' + b.pages : ''}.</div><form data-sheet="page" data-id="${b.id}"><label class="lab">¿Por qué página vas?</label><input class="field" name="page" type="number" inputmode="numeric" value="${(b.cur || 0) + 20}" style="font-size:28px;text-align:center;font-weight:700">
+    <div class="btns" style="margin-top:10px;justify-content:center">${[10, 20, 30, 50].map(k => `<button type="button" class="btn sm" data-plus="${k}">+${k}</button>`).join('')}${b.pages ? `<button type="button" class="btn sm tint" data-plus="end">Terminado</button>` : ''}</div><div style="margin-top:16px"><button class="btn primary block">Apuntar</button></div></form>`);
+  const f = sh.querySelector('form'); f.page.select?.();
+  sh.querySelectorAll('[data-plus]').forEach(x => x.onclick = () => { f.page.value = x.dataset.plus === 'end' ? b.pages : (b.cur || 0) + Number(x.dataset.plus); });
+}
+
 // ───────── JUSTIFICAR (por voz o texto) ─────────
 let rec = null;
 function listen(ta, btn) {
@@ -893,7 +980,7 @@ function listen(ta, btn) {
   rec.start(); btn.classList.add('rec'); btn.innerHTML = `<span class="recdot"></span>`;
 }
 function viewJustify() {
-  const n = now(); const st = E.lockStatus(S, n, ctx()); const p = plan(n.date);
+  const n = now(); const st = E.lockStatus(S, n, { ...ctx(), app: 'LifeOS' }); const p = plan(n.date);
   const miss = p.blocks.filter(b => b.critical && b.checkable && b.end <= n.min && !E.isDoneLike(b.status) && b.kind !== 'plan' && !st.reasons.some(r => r.blockId === b.id));
   const items = [...st.reasons.filter(r => r.excusable), ...miss.map(b => ({ key: `block:${n.date}:${b.id}`, blockId: b.id, title: `${b.title} sin completar` }))];
   let h = `<div class="wiz"><div class="row"><span class="eyebrow">${E.fmt(realNow().min)}</span><button class="btn sm right" data-go="hoy">Cerrar</button></div><h1 style="margin-top:14px">${items.length ? 'Justificar' : 'Todo en orden'}</h1>`;
@@ -908,13 +995,20 @@ function viewJustify() {
 const W_ = (size, inner, cls = '', attrs = '') => `<section class="w w-${size} card ${cls}" ${attrs}>${inner}</section>`;
 const wHead = (icon, label, right = '') => `<div class="wh">${svgS(icon, 14)}<span>${esc(label)}</span>${right ? `<span class="right">${right}</span>` : ''}</div>`;
 const WIDGETS = {
-  hero: { name: 'Fecha y progreso', size: 'l', render(p, n) {
-    const pr = E.dayProgress(S, p); const doy = E.diffDays(n.date, `${n.date.slice(0, 4)}-01-01`) + 1; const yp = Math.round(doy / 365 * 100);
-    const [dn, dd] = [E.DOWS[E.isoDow(n.date) - 1].slice(0, 3).toUpperCase(), Number(n.date.slice(8))];
-    return W_('l', `<div class="hero3"><div class="grow"><div class="bigdate">${dn} <b>${dd}</b></div><div style="font-size:17px;font-weight:600;margin-top:6px">${greet(n.min % 1440)}${first() ? ', ' + esc(first()) : ''}.</div>
-      <div class="sub">${E.MODES[p.mode] || ''}${E.weekOf(S, n.date)?.focus ? ' · ' + esc(E.weekOf(S, n.date).focus) : ''}</div>
-      <div class="row tiny" style="margin-top:14px"><span>Día ${doy} de 365</span><span class="right">${yp}% del año</span></div><div class="bar" style="height:4px;margin-top:6px"><i style="width:${yp}%"></i></div></div>
-      <div class="ringstack" style="width:104px;height:104px;flex:none"><svg width="104" height="104">${ring(pr.pct, 'var(--accent)', 104, 11)}</svg><div class="pct"><div><b>${pr.pct}%</b><span>${pr.done}/${pr.total}</span></div></div></div></div>`, 'hero-w');
+  hero: { name: 'Resumen del día', size: 'l', render(p, n) {
+    const pr = E.dayProgress(S, p); const cb = p.blocks.filter(b => b.checkable && b.kind !== 'plan');
+    const dash = cb.map(b => { const st = E.isDoneLike(b.status) ? (b.status === 'excused' ? 'ex' : 'on') : b.end <= n.min ? 'miss' : b.start <= n.min ? 'cur' : ''; return `<i class="${st}" style="--c:${fc(b.faction)}" title="${esc(b.title)}"></i>`; }).join('');
+    const head = pr.pct >= 100 ? 'Día completo' : pr.pct >= 50 ? 'Más de la mitad' : pr.done ? 'En marcha' : n.min < (p.wake ?? 0) + 60 ? 'Empieza el día' : 'A por ello';
+    const w = SERVER.whoop; const rec = p.recovery || (w?.recovery?.date === n.date ? w.recovery : null); const sl = p.sleep || (w?.sleep?.date === n.date ? w.sleep : null);
+    const fw = E.focusWeek(S, n.date); const hab = (S.habits || []).length ? (() => { const ids = S.habits.map(h => (h.check ? 'check:' : 'habit:') + h.id); const dn = ids.filter(id => S.log?.[n.date]?.blocks?.[id]?.status === 'done').length; return { pct: dn / ids.length * 100, txt: `${dn}/${ids.length}` }; })() : null;
+    const R = [{ k: 'Plan', pct: pr.pct, v: pr.pct + '%', c: 'var(--accent)' }];
+    if (rec) R.push({ k: 'Recuperación', pct: rec.score, v: rec.score + '%', c: rec.score >= 67 ? 'var(--green)' : rec.score >= 34 ? 'var(--yellow)' : 'var(--red)' });
+    else if (hab) R.push({ k: 'Hábitos', pct: hab.pct, v: hab.txt, c: 'var(--green)' });
+    if (sl) R.push({ k: 'Sueño', pct: Math.min(100, sl.hours / 8 * 100), v: String(sl.hours).replace('.', ',') + ' h', c: '#BF5AF2' });
+    else R.push({ k: 'Enfoque', pct: Math.min(100, fw.total / 600 * 100), v: Math.round(fw.total / 6) / 10 + ' h', c: '#BF5AF2' });
+    return W_('l', `<div class="hero4"><div class="grow"><div class="eyebrow">${E.MODES[p.mode] || ''}${E.weekOf(S, n.date)?.focus ? ' · ' + esc(E.weekOf(S, n.date).focus) : ''}</div><div class="display">${head}</div>
+      <div class="row tiny" style="margin:8px 0 6px"><span><b class="num" style="color:var(--label)">${pr.done}/${pr.total}</b> hechos</span><span class="right">${cb.filter(b => !E.isDoneLike(b.status) && b.end > n.min).length} por delante</span></div><div class="dashes">${dash}</div></div>
+      <div class="trio">${R.map(r => `<div class="r3"><svg width="62" height="62">${ring(r.pct, r.c, 62, 7)}</svg><b class="num">${r.v}</b><span>${r.k}</span></div>`).join('')}</div></div>`, 'hero-w');
   } },
   now: { name: 'Ahora', size: 'm', render(p, n) { return `<section class="w w-m" id="live">${liveCard(p, n)}</section>`; } },
   top3: { name: 'Lo crítico', size: 'm', render(p, n) {
@@ -926,7 +1020,7 @@ const WIDGETS = {
     return W_('m', wHead(I.mic, 'Vaciar la cabeza', 'una idea por línea') + `<textarea class="field" id="wcap" style="min-height:84px;margin-top:8px" placeholder="examen macro jueves 9:00&#10;comida pollo 40 g proteína&#10;agua 500"></textarea><div class="preview" id="wcapprev"></div><div class="btns" style="margin-top:10px"><button class="btn sm primary" data-a="wcap">Ordenar</button><span class="tiny" style="align-self:center">Dicta con el micro del teclado</span></div>`);
   } },
   plan: { name: 'Plan del día', size: 'l', render(p, n, d, isToday) {
-    return `<section class="w w-l w-tall"><div class="row" style="margin:0 4px 10px"><b style="font-size:20px">Plan</b><span class="sub" style="margin-left:6px">${E.fmt(p.wake ?? p.blocks[0]?.start ?? 0)}–${p.bed != null ? E.fmt(p.bed) : ''}</span><div class="btns right"><button class="btn sm" data-a="day" data-d="${E.addDays(d, -1)}">‹</button><button class="btn sm" data-a="day" data-d="${E.addDays(d, 1)}">›</button></div></div><div class="timeline">${p.blocks.map(b => itemRow(b, d, isToday ? n.min : (d < n.date ? 99999 : -1))).join('')}</div></section>`;
+    return `<section class="w w-l w-tall"><div class="row" style="margin:0 4px 10px"><b style="font-size:22px;letter-spacing:-.01em">Plan</b><span class="sub" style="margin-left:6px">${E.fmt(p.wake ?? p.blocks[0]?.start ?? 0)}–${p.bed != null ? E.fmt(p.bed) : ''}</span><div class="btns right"><button class="btn sm" data-a="day" data-d="${E.addDays(d, -1)}">‹</button><button class="btn sm" data-a="day" data-d="${E.addDays(d, 1)}">›</button></div></div><div class="timeline">${p.blocks.map(b => itemRow(b, d, isToday ? n.min : (d < n.date ? 99999 : -1))).join('')}</div></section>`;
   } },
   water: { name: 'Agua', size: 's', need: () => E.mod(S, 'nutrition'), render(p, n) {
     const ml = S.nutrition.water?.[n.date] || 0; const target = S.nutrition.targets?.water || 2000; const glasses = Math.max(4, Math.min(12, Math.round(target / 250))); const full = Math.floor(ml / 250);
@@ -962,20 +1056,33 @@ const WIDGETS = {
     const u = SERVER.usage.today; const L = S.settings.lock.usageLimit; const top = Object.entries(u.apps || {}).filter(([, v]) => v.opens).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 2);
     return W_('s', wHead(I.lock, 'Pantalla', `${u.opens} aperturas`) + `<div class="v2">${u.minutes}<small> min${L ? ' / ' + L : ''}</small></div>${L ? `<div class="bar" style="margin-top:8px;--c:${u.minutes > L * .8 ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, u.minutes / L * 100)}%"></i></div>` : ''}${top.length ? `<div class="tiny" style="margin-top:8px">${top.map(([a, v]) => `${esc(a)} ${v.minutes}′`).join(' · ')}</div>` : ''}`);
   } },
-  study: { name: 'Estudio', size: 's', need: () => connected('toggl'), render(p, n) {
-    const x = SERVER.whoop.ext.toggl; const w = E.metricValue('studyMin', n.date); const top = Object.entries(x.week || {}).slice(0, 2);
-    return W_('s', wHead(I.cap, 'Estudio', x.running ? '<span class="tag g">En marcha</span>' : 'semana') + `<div class="v2">${Math.round(w / 6) / 10}<small> h</small></div>${top.length ? `<div class="tiny" style="margin-top:8px">${top.map(([k, v]) => `${esc(k)} ${Math.round(v / 6) / 10} h`).join(' · ')}</div>` : '<div class="tiny" style="margin-top:8px">Pon el cronómetro de Toggl al estudiar</div>'}`);
-  } },
-  read: { name: 'Lectura', size: 's', need: () => connected('hardcover') || connected('duolingo'), render(p, n) {
-    const hc = SERVER.whoop.ext.hardcover, du = SERVER.whoop.ext.duolingo; let h = '';
-    if (hc?.ok) h += `<div class="v2">${hc.year}<small> libros</small></div><div class="tiny ellipsis">${hc.reading?.[0] ? esc(hc.reading[0].title) + (hc.reading[0].pct != null ? ` · ${hc.reading[0].pct}%` : '') : 'Nada empezado'} · ${E.metricValue('pages', n.date)} pág</div>`;
-    if (du?.ok) h += `<div class="row" style="margin-top:8px"><span class="tag ${du.today ? 'g' : 'y'}">Duolingo ${du.streak} d</span><span class="tiny">${du.today ? 'hecho' : 'pendiente'}</span></div>`;
-    return W_('s', wHead(I.book, hc?.ok ? 'Lectura' : 'Idiomas') + h);
-  } },
   money: { name: 'Dinero', size: 's', need: () => connected('bank') || connected('trading212') || connected('atajos'), render(p, n) {
     const x = SERVER.whoop.ext; const sp = connected('bank') ? E.metricValue('spend', n.date) : E.metricValue('spendCard', n.date);
     const g = (S.goals || []).find(g => ['spend', 'spendCard'].includes(g.auto?.metric)); const lim = g?.target;
     return W_('s', wHead(I.coin, 'Dinero', 'semana') + `<div class="v2">${fmtEur(sp)}</div>${lim ? `<div class="bar" style="margin-top:8px;--c:${sp > lim ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, sp / lim * 100)}%"></i></div>` : ''}<div class="tiny" style="margin-top:8px">${[x.bank?.ok ? 'Saldo ' + fmtEur(x.bank.balance) : '', x.trading212?.ok && x.trading212.total != null ? 'Cartera ' + fmtEur(x.trading212.total) : ''].filter(Boolean).join(' · ') || 'gastado'}</div>`);
+  } },
+  energy: { name: 'Energía', size: 'm', render(p, n) {
+    const en = E.energyNow(S, n, ctx()); const W = 320, H = 86, a = en.wake - 30, b = en.wake + 17 * 60; const X = (m) => (m - a) / (b - a) * W, Y = (v) => H - 8 - v * (H - 22);
+    let d = ''; for (let m = a; m <= b; m += 15) d += (m === a ? 'M' : 'L') + X(m).toFixed(1) + ' ' + Y(E.energyLevel(en.wake, m)).toFixed(1);
+    const nx = X(Math.min(b, Math.max(a, n.min))), ny = Y(en.level); const col = { groggy: '#64D2FF', peak: 'var(--green)', dip: 'var(--orange)', peak2: 'var(--accent)', wind: '#BF5AF2' };
+    const z = en.zone || en.next; const debt = E.sleepDebt(ctx(), n.date, S.settings?.sleepNeed || 8);
+    return W_('m', wHead(I.bolt, 'Energía', en.real ? `despertaste ${E.fmt(en.wake)}` : `según tu plan · ${E.fmt(en.wake)}`) +
+      `<svg viewBox="0 0 ${W} ${H}" class="ecurve" preserveAspectRatio="none" role="img" aria-label="Curva de energía del día"><line x1="0" x2="${W}" y1="${H - 4}" y2="${H - 4}" stroke="var(--fill2)" stroke-width="6" stroke-linecap="round"/>${en.zones.map(zz => `<line x1="${X(zz.from) + 3}" x2="${X(zz.to) - 3}" y1="${H - 4}" y2="${H - 4}" stroke="${col[zz.k]}" stroke-width="6" stroke-linecap="round" opacity="${en.zone === zz ? 1 : .55}"/>`).join('')}<line x1="${nx}" x2="${nx}" y1="${ny + 8}" y2="${H - 10}" stroke="var(--label4)" stroke-width="1.5" stroke-dasharray="2 3"/><path d="${d}" fill="none" stroke="var(--label3)" stroke-width="2" stroke-linecap="round"/><circle cx="${nx}" cy="${ny}" r="5.5" fill="${z ? col[z.k] : 'var(--accent)'}" stroke="var(--card)" stroke-width="2.5"/></svg>
+      <div class="row" style="margin-top:6px"><div class="grow"><b>${en.zone ? en.zone.name : z ? 'Luego: ' + z.name : 'Fin del día'}</b><span class="sub"> · ${en.zone ? `hasta ${E.fmt(en.zone.to)}` : z ? `${E.fmt(z.from)}` : ''}</span><div class="tiny">${z ? z.tip : ''}</div></div>${debt ? `<div class="center"><div class="v2" style="margin:0;font-size:22px;${debt.hours >= 5 ? 'color:var(--orange)' : ''}">${String(debt.hours).replace('.', ',')}<small> h</small></div><div class="tiny">deuda de sueño</div></div>` : ''}</div>`);
+  } },
+  read: { name: 'Lectura', size: 's', render(p, n) {
+    const R = E.readingStats(S, n.date); const b = R.reading[0];
+    if (!b) return W_('s', wHead(I.book, 'Lectura', R.year ? `${R.year} este año` : '') + `<div class="tiny" style="margin:10px 0">¿Qué estás leyendo?</div><button class="btn sm tint" data-a="book-add">Añadir libro</button>`, '', 'data-go="lectura"');
+    const pct = b.pages ? Math.round((b.cur || 0) / b.pages * 100) : 0;
+    return W_('s', wHead(I.book, 'Lectura', R.streak ? `🔥 ${R.streak}` : `${R.year} este año`) + `<div class="row" style="margin-top:8px;align-items:flex-start">${cover(b, 40)}<div class="grow"><div class="ellipsis" style="font-weight:600">${esc(b.title)}</div><div class="tiny">pág. ${b.cur || 0}${b.pages ? ' de ' + b.pages : ''}</div></div></div><div class="bar" style="margin-top:10px;--c:var(--orange)"><i style="width:${pct}%"></i></div><button class="btn sm tint" style="margin-top:10px" data-a="book-page" data-id="${b.id}">Voy por…</button>`, '', 'data-go="lectura"');
+  } },
+  focus: { name: 'Enfoque', size: 's', render(p, n) {
+    const fw = E.focusWeek(S, n.date); const top = Object.entries(fw.by).slice(0, 2);
+    return W_('s', wHead(I.bolt, 'Enfoque', 'semana') + `<div class="v2">${Math.round(fw.total / 6) / 10}<small> h</small></div><div class="tiny ellipsis" style="margin-top:4px">${top.length ? top.map(([k, v]) => `${esc(k)} ${Math.round(v / 6) / 10} h`).join(' · ') : 'Cronometra lo que estudias'}</div><button class="btn sm ${S.focus?.active ? 'tint' : 'primary'}" style="margin-top:10px" data-go="focus">${S.focus?.active ? 'En marcha' : 'Empezar'}</button>`);
+  } },
+  mood: { name: 'Ánimo', size: 's', need: () => now().min >= 17 * 60 || S.log?.[now().date]?.mood, render(p, n) {
+    const m = S.log?.[n.date]?.mood; const F = ['😞', '😕', '😐', '🙂', '😄'];
+    return W_('s', wHead(I.heart, 'Cómo estás', m ? 'apuntado' : 'hoy') + `<div class="moods">${F.map((f, i) => `<button class="${m === i + 1 ? 'on' : ''}" data-a="mood" data-v="${i + 1}" aria-label="Ánimo ${i + 1} de 5">${f}</button>`).join('')}</div><div class="tiny" style="margin-top:8px">${m ? 'Con 8 días verás qué te sienta bien.' : 'Un toque. Te enseñaré qué acompaña a tus mejores días.'}</div>`);
   } },
   streak: { name: 'Racha', size: 's', render(p, n) { const s = E.streakDays(S, n.date); return W_('s', wHead(I.bolt, 'Racha') + `<div class="v2">${s}<small> días</small></div><div class="tiny">seguidos por encima del 80 %</div>`); } },
   exam: { name: 'Próximo examen', size: 's', need: () => E.mod(S, 'study'), render(p, n) {
@@ -987,12 +1094,13 @@ const WIDGETS = {
     return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span style="${gp.state === 'behind' ? 'color:var(--orange);font-weight:700' : ''}">${gp.composite ? `${gp.current}/${gp.target}` : gp.whoop ? (gp.current ?? '–') + ' ' + esc(g.unit || '') : gp.pct + '%'}</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
   } },
 };
-const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'study', 'read', 'money', 'screen', 'week', 'streak', 'exam', 'goal'];
+const DEFAULT_WIDGETS = ['hero', 'now', 'top3', 'plan', 'energy', 'focus', 'read', 'mood', 'capture', 'water', 'nutrition', 'sleep', 'move', 'habits', 'money', 'screen', 'week', 'streak', 'exam', 'goal'];
 function ensureWidgets() {
   const t = S.appearance.today || [];
   if (!t.some(c => c.id === 'hero')) { S.appearance.today = DEFAULT_WIDGETS.map(id => ({ id, on: true })); return; }
   for (const id of DEFAULT_WIDGETS) if (!t.some(c => c.id === id)) t.push({ id, on: false });
   S.appearance.today = t.filter(c => WIDGETS[c.id]);
+  if (!S.appearance.w2) { S.appearance.w2 = true; for (const id of ['energy', 'focus', 'read', 'mood']) { const c = S.appearance.today.find(x => x.id === id); if (c) c.on = true; } }
 }
 function bento(p, n, d, isToday) {
   ensureWidgets();
@@ -1042,17 +1150,17 @@ const LOOKS = {
 
 // ───────── dibujo ─────────
 function draw() {
-  applyTheme();
+  applyTheme(); if (S) E.bindState(S);
   const r = route(); const app = $('#app');
   if (!S && !pulled) { app.innerHTML = ''; return; }
   if (!S) { S = E.blankState({ start: null }); save(false); }
   if (!S.setupDone && !['setup', 'ajustes', 'ano', 'hoy'].includes(r)) { location.hash = '#/setup'; return; }
-  const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach, justify: viewJustify };
+  const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach, justify: viewJustify, focus: viewFocus, lectura: viewLectura, atajos: viewAtajos };
   if (r === 'hoy' && !viewDate && S.setupDone && S.lastBrief !== now().date && now().min < 13 * 60) { const p0 = plan(now().date); if (!p0.paused && !p0.unplanned) { location.hash = '#/brief'; return; } }
-  const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify'].includes(r);
+  const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify', 'focus'].includes(r);
   const scroll = window.scrollY;
   app.innerHTML = v() + (full ? '' : tabbar(r));
-  app.className = full ? (r === 'coach' ? 'app' : '') : 'app';
+  app.className = full ? (r === 'coach' ? 'app' : '') : 'app'; document.documentElement.dataset.route = r;
   window.scrollTo(0, scroll);
   const wire = (ta, prev) => { if (ta) ta.oninput = () => { $(prev).innerHTML = ta.value.split('\n').filter(Boolean).map(l => capChip(E.parseCapture(l, S, now().date))).join(''); }; };
   const jm = $('#jmic'); if (jm) jm.onclick = () => listen($('#jtxt'), jm);
@@ -1067,14 +1175,15 @@ function liveTick() {
   if (!S?.setupDone && route() !== 'hoy') return;
   const n = now();
   if (n.min !== lastMinute) { lastMinute = n.min; if (['hoy', 'lock'].includes(route()) && !document.querySelector('.sheet') && !document.activeElement?.matches('input,textarea,select')) draw(); return; }
+  if (route() === 'focus') { const el = $('#fclock'); if (el) updateFocusClock(); return; }
   if (route() === 'hoy' && !viewDate) { const el = $('#live'); if (el) { const p = plan(n.date); if (!p.paused && !p.unplanned) el.innerHTML = liveCard(p, n); } }
 }
 function navigate() { expanded = null; if (route() !== 'plan') PL = null; const run = () => { draw(); window.scrollTo(0, 0); }; if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t = document.startViewTransition(run); for (const k of ['ready', 'finished', 'updateCallbackDone']) t[k]?.catch?.(() => {}); } else run(); }
 
 // ───────── eventos ─────────
 document.addEventListener('click', async (ev) => {
-  const g = ev.target.closest('[data-go]'); if (g) { viewDate = null; go(g.dataset.go); return; }
-  const a = ev.target.closest('[data-a]'); if (!a || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && a.type !== 'checkbox')) return;
+  const a0 = ev.target.closest('[data-a]'); const g = ev.target.closest('[data-go]'); if (g && !(a0 && g.contains(a0))) { viewDate = null; go(g.dataset.go); return; }
+  const a = a0; if (!a || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && a.type !== 'checkbox')) return;
   const { a: act, id, d, v } = a.dataset; if (act !== 'expand') ev.stopPropagation();
   const n = now();
   switch (act) {
@@ -1085,7 +1194,19 @@ document.addEventListener('click', async (ev) => {
     case 'glass': { S.nutrition.water ??= {}; const i = Number(a.dataset.i); const cur = Math.floor((S.nutrition.water[n.date] || 0) / 250); S.nutrition.water[n.date] = (i + 1 === cur ? i : i + 1) * 250; save(); navigator.vibrate?.(8); break; }
     case 'hab': { const on = S.log?.[n.date]?.blocks?.[id]?.status === 'done'; setStatus(n.date, id, on ? null : 'done'); save(); break; }
     case 'devices': deviceSheet(); break;
-    case 'justify-go': { const t = ($('#jtxt')?.value || '').trim(); if (t.length < (S.settings.lock.minExcuseChars || 20)) { toast(`Cuéntalo un poco más (mín. ${S.settings.lock.minExcuseChars || 20} caracteres)`); break; } rec?.stop(); const st = E.lockStatus(S, n, ctx()); const msg = E.applyExcuse(S, n, t, st.reasons); save(false); toast(msg.split('.')[0]); go('hoy'); break; }
+    case 'mode-pick': { const cur = plan(d).mode; const sh = sheet(`<h3>Modo del día</h3><div class="sub" style="margin-bottom:12px">Cambia cómo se reparte el día. Solo afecta a ${d === n.date ? 'hoy' : E.prettyDate(d)}.</div><div class="list">${Object.entries(E.MODES).map(([k, l]) => `<button class="li" style="width:100%;text-align:left" data-a="mode" data-v="${k}" data-d="${d}"><div class="grow">${l}</div>${cur === k ? `<span style="color:var(--accent)">${svgS(I.check, 18)}</span>` : ''}</button>`).join('')}</div>`); sh.addEventListener('click', (e) => { if (e.target.closest('[data-a=mode]')) setTimeout(() => closeSheet(), 0); }); break; }
+    case 'focus-block': { const b = plan(d).blocks.find(x => x.id === id); E.focusStart(S, n, { subject: b?.subjectName || b?.title || '', blockId: id, minutes: b ? Math.min(90, b.end - Math.max(b.start, n.min)) : null }); save(false); go('focus'); break; }
+    case 'focus-go': { const subj = ($('#fsubj')?.value || '').trim() || FX.subject || ''; const m = FX.min || null; const p0 = plan(n.date); const { cur } = E.currentBlock(p0, n.min); const blockId = cur && focusable(cur) && !E.isDoneLike(cur.status) && (!subj || cur.title.toLowerCase().includes(subj.toLowerCase().slice(0, 5))) ? cur.id : null; E.focusStart(S, n, { subject: subj, blockId, minutes: m }); save(false); draw(); navigator.vibrate?.(12); break; }
+    case 'focus-pause': E.focusPause(S); save(false); draw(); break;
+    case 'focus-stop': { const r = E.focusStop(S, n); save(false); toast(r?.min ? `${r.min} min${r.subject ? ' de ' + r.subject : ''}${r.marked ? ' · bloque hecho' : ''}` : 'Parado'); draw(); break; }
+    case 'fx-subj': FX.subject = v; draw(); break;
+    case 'fx-min': FX.min = Number(v) || null; draw(); break;
+    case 'book-add': bookSheet(); break;
+    case 'book-edit': bookSheet((S.reading?.books || []).find(b => b.id === id)); break;
+    case 'book-page': pageSheet(id); break;
+    case 'book-start': { const b = E.readingOf(S).books.find(x => x.id === id); if (b) { b.status = 'reading'; b.start ??= n.date; b.updatedAt = Date.now(); save(); } break; }
+    case 'mood': { E.setMood(S, n.date, Number(v)); save(); navigator.vibrate?.(8); toast('Apuntado'); break; }
+    case 'justify-go': { const t = ($('#jtxt')?.value || '').trim(); if (t.length < (S.settings.lock.minExcuseChars || 20)) { toast(`Cuéntalo un poco más (mín. ${S.settings.lock.minExcuseChars || 20} caracteres)`); break; } rec?.stop(); const st = E.lockStatus(S, n, { ...ctx(), app: 'LifeOS' }); const msg = E.applyExcuse(S, n, t, st.reasons); save(false); toast(msg.split('.')[0]); go('hoy'); break; }
     case 'test-lock': { try { const r = await api(`lock?u=${UID}&app=&format=json`); toast(r.locked ? `Bloqueado: ${r.reasons[0].title}` : 'Funciona: ahora mismo no estás bloqueado'); } catch { toast('No conecta con el servidor'); } break; }
     case 'metric-set': { const m = E.WHOOP_METRICS[v]; const val = prompt(`${m.name} (${m.unit})`, E.manualValue(S, v, n.date) ?? ''); if (val != null && val !== '') { S.metrics ??= {}; (S.metrics[v] ??= []).push({ date: n.date, value: Number(String(val).replace(',', '.')) }); save(); toast('Apuntado'); } break; }
     case 'look': Object.assign(S.appearance, LOOKS[v]); save(); break;
@@ -1161,6 +1282,8 @@ document.addEventListener('click', async (ev) => {
     case 'reset': if (confirm('¿Borrar todo y empezar de cero?')) { S = E.blankState({ start: null }); save(false); go('setup'); } break;
     case 'edition': editionSheet(); break;
     case 'setup-open': S.setupStep = 1; save(false); go('setup'); break;
+    case 'close-mood': { E.setMood(S, n.date, Number(v)); save(false); draw(); break; }
+    case 'close-energy': { E.setMood(S, n.date, null, Number(v)); save(false); draw(); break; }
     case 'close-done': { const msgs = ($('#closecap')?.value || '').split('\n').filter(Boolean).map(l => applyCap(E.parseCapture(l, S, n.date))); setStatus(n.date, 'close', 'done'); save(false); toast(msgs.length ? `${msgs.length} apuntado(s) · día cerrado` : 'Día cerrado'); go('hoy'); break; }
     // asistente
     case 'wz-next': { let i = S.setupStep || 0; do i++; while (i < STEPS.length - 1 && !stepOn(STEPS[i])); if (STEPS[i - 1] === 'facciones' || STEPS[S.setupStep] === 'facciones') autoFactions(); S.setupStep = i; save(false); navigate(); break; }
@@ -1279,13 +1402,13 @@ function recurringSheet() {
 const GOAL_IDEAS = [
   { title: 'Leer 24 libros este año', metric: 'booksDone', target: 24, deadline: true }, { title: 'Leer 150 páginas a la semana', metric: 'pages', target: 150 },
   { title: 'Duolingo 365 días seguidos', metric: 'duoStreak', target: 365 }, { title: '500 XP de Duolingo a la semana', metric: 'duoXp', target: 500 },
-  { title: 'Estudiar 20 h a la semana', metric: 'studyMin', target: 1200 }, { title: 'Guardar 3 papers a la semana', metric: 'papers', target: 3 },
+  { title: '20 h de enfoque a la semana', metric: 'studyMin', target: 1200 }, { title: 'Guardar 3 papers a la semana', metric: 'papers', target: 3 },
   { title: '10 commits a la semana', metric: 'commits', target: 10 }, { title: '20 km corriendo a la semana', metric: 'runKmW', target: 20 },
-  { title: '15.000 kg de volumen a la semana', metric: 'gymVolume', target: 15000 }, { title: 'Gastar menos de 150 € a la semana', metric: 'spend', target: 150 },
+  { title: 'Gastar menos de 150 € a la semana', metric: 'spend', target: 150 },
   { title: 'Cartera de 10.000 €', metric: 'portfolio', target: 10000, deadline: true }, { title: 'Saldo de 5.000 €', metric: 'balance', target: 5000, deadline: true },
   { title: 'Menos de 100 € con tarjeta a la semana', metric: 'spendCard', target: 100 }, { title: '60 min de mindfulness a la semana', metric: 'mindful', target: 60 },
 ];
-const connected = (src) => src === 'atajos' ? !!SERVER.whoop?.ext?.atajos : src === 'whoop' ? !!SERVER.whoop?.updatedAt : !!SERVER.whoop?.ext?.[src]?.ok;
+const connected = (src) => src === 'lifeos' ? true : src === 'atajos' ? !!SERVER.whoop?.ext?.atajos : src === 'whoop' ? !!SERVER.whoop?.updatedAt : !!SERVER.whoop?.ext?.[src]?.ok;
 function metricOptions(sel, onlyLinked = false) {
   const groups = {}; for (const [k, m] of Object.entries(E.METRICS)) { const src = E.srcOf(k); if (onlyLinked && (m.manual || m.last || m.year || m.month || !connected(src))) continue; (groups[src] ??= []).push([k, m]); }
   return Object.entries(groups).map(([src, l]) => `<optgroup label="${E.SOURCES[src]}${src !== 'manual' && !connected(src) ? ' (sin conectar)' : ''}">${l.map(([k, m]) => `<option value="${onlyLinked ? k : 'whoop:' + k}" ${sel === (onlyLinked ? k : 'whoop:' + k) ? 'selected' : ''}>${m.name}${m.unit ? ' (' + m.unit + ')' : ''}</option>`).join('')}</optgroup>`).join('');
@@ -1374,6 +1497,8 @@ function sheetSubmit(kind, data, f) {
   if (kind === 'apt') S.aptitude.months[f.dataset.m] = { title: data.title, steps: data.steps.split('\n').map(x => x.trim()).filter(Boolean), minutes: Number(data.minutes) || 15 };
   if (kind === 'faction') { if (id) S.factions = S.factions.map(x => x.id === id ? { ...x, name: data.name, color: data.color } : x); else S.factions.push({ id: E.uid(), name: data.name, color: data.color }); }
   if (kind === 'recurring') { const days = daysFrom(data); if (!days.length) return toast('Elige al menos un día'); S.recurring.push({ id: E.uid(), title: data.title, days, start: data.start, end: data.end, commuteMin: Number(data.commute) || 0, faction: data.faction || null, critical: !!data.critical }); }
+  if (kind === 'book') { const R = E.readingOf(S); const id = f.dataset.id; const b = id ? R.books.find(x => x.id === id) : { id: E.uid(), cur: 0 }; Object.assign(b, { title: data.title.trim(), author: data.author.trim(), pages: Number(data.pages) || null, status: data.status, cover: data.cover || b.cover || '', updatedAt: Date.now() }); if (b.status === 'reading') b.start ??= now().date; if (b.status === 'done') { b.end ??= now().date; if (b.pages) b.cur = b.pages; } if (!id) R.books.push(b); }
+  if (kind === 'page') { const b = S.reading.books.find(x => x.id === f.dataset.id); const d0 = E.logPage(S, now().date, f.dataset.id, data.page); closeSheet(); save(); toast(b.status === 'done' ? `¡${b.title} terminado! 🎉` : `+${d0} páginas`); return; }
   if (kind === 'habit') { const days = daysFrom(data); S.habits.push({ id: E.uid(), title: data.title, faction: data.faction || null, minutes: Number(data.minutes) || 15, check: data.type === 'check', when: data.type === 'night' ? 'night' : undefined, days: days.length ? days : undefined, critical: !!data.critical, private: !!data.private, link: data.link ? { metric: data.link, min: 1 } : undefined }); }
   if (kind === 'routine') { const ex = data.ex.split('\n').map(x => x.trim()).filter(Boolean); if (id) S.training.routines = S.training.routines.map(r => r.id === id ? { ...r, name: data.name, exercises: ex } : r); else S.training.routines.push({ id: E.uid(), name: data.name, exercises: ex }); }
   if (kind === 'session') {
@@ -1427,6 +1552,11 @@ async function importIcs() {
 
 // ───────── arranque ─────────
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-migrate(); applyTheme(); draw(); pullState();
+async function pendingNav() {
+  try { const c = await caches.open('lifeos-nav'); const r = await c.match('/__nav'); if (!r) return; const { url, at } = await r.json(); await c.delete('/__nav');
+    if (Date.now() - at < 5 * 60000) { const h = url.slice(url.indexOf('#')); if (h.startsWith('#/') && location.hash !== h) location.hash = h; } } catch { }
+}
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.nav) { const h = e.data.nav.slice(e.data.nav.indexOf('#')); if (h.startsWith('#/')) location.hash = h; } });
+migrate(); applyTheme(); draw(); pullState(); pendingNav();
 setInterval(liveTick, 1000); setInterval(() => { if (!document.hidden && !document.activeElement?.matches('input,textarea')) pullState(); }, 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pullState(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pullState(); pendingNav(); } });

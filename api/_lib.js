@@ -111,8 +111,8 @@ export const db = {
     return sb(`app_opens?user_id=eq.${enc(id)}&local_date=gte.${enc(from)}&local_date=lte.${enc(to)}&select=app,at,local_date&order=at.asc&limit=5000`);
   },
   async opensCount(id, date) {
-    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date === date && !String(o.app).startsWith('close:')).length;
-    return (await sb(`app_opens?user_id=eq.${enc(id)}&local_date=eq.${enc(date)}&app=not.like.close:*&select=id`)).length;
+    if (!hasDB) return dl().opens.filter(o => o.user_id === id && o.local_date === date && !String(o.app).includes(':')).length;
+    return (await sb(`app_opens?user_id=eq.${enc(id)}&local_date=eq.${enc(date)}&app=not.like.*:*&select=id`)).length;
   },
 };
 
@@ -161,7 +161,7 @@ export async function whoopSync(user) {
   const whoop = { updatedAt: Date.now(), history: { ...(user.whoop?.history || {}) }, ext: user.whoop?.ext };
   // historial diario (para gráficas y Wrapped)
   const H = whoop.history; const sleepById = {};
-  for (const x of sl.records || []) { if (x.nap || x.score_state !== 'SCORED') continue; const d = loc(x.end).date; const st = x.score?.stage_summary || {}; const hrs = Math.round(((st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0)) / 36e5 * 10) / 10; H[d] = { ...(H[d] || {}), sleepHours: hrs, sleepPerf: Math.round(x.score?.sleep_performance_percentage ?? 0), sleepConsistency: x.score?.sleep_consistency_percentage != null ? Math.round(x.score.sleep_consistency_percentage) : H[d]?.sleepConsistency }; sleepById[x.id] = d; }
+  for (const x of sl.records || []) { if (x.nap || x.score_state !== 'SCORED') continue; const d = loc(x.end).date; const st = x.score?.stage_summary || {}; const hrs = Math.round(((st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0)) / 36e5 * 10) / 10; H[d] = { ...(H[d] || {}), wakeMin: loc(x.end).min, sleepHours: hrs, sleepPerf: Math.round(x.score?.sleep_performance_percentage ?? 0), sleepConsistency: x.score?.sleep_consistency_percentage != null ? Math.round(x.score.sleep_consistency_percentage) : H[d]?.sleepConsistency }; sleepById[x.id] = d; }
   for (const x of rec.records || []) if (x.score) { const d = sleepById[x.sleep_id] || loc(x.created_at).date; H[d] = { ...(H[d] || {}), recovery: Math.round(x.score.recovery_score), hrv: Math.round(x.score.hrv_rmssd_milli), rhr: Math.round(x.score.resting_heart_rate) }; }
   for (const x of cy.records || []) if (x.score) { const d = loc(x.start).date; H[d] = { ...(H[d] || {}), strain: Math.round(x.score.strain * 10) / 10 }; }
   for (const x of cy.records || []) { const st = x.step_count ?? x.score?.step_count; if (st != null) { const d = loc(x.start).date; H[d] = { ...(H[d] || {}), steps: st }; } }
@@ -189,20 +189,27 @@ export async function whoopSync(user) {
 
 // ───────── tiempo de uso (a partir de las automatizaciones «Se abre» / «Se cierra» de Atajos) ─────────
 export function usageFrom(rows, nowMs = Date.now()) {
-  const days = {}; const open = {};
+  // filas: «Instagram» (se abre), «close:Instagram» (se cierra), «pass:Instagram|motivo» (sigue tras la pausa),
+  // «skip:Instagram» (lo deja tras la pausa), «call:excuse» (un atajo de Siri). Las que llevan «:» no cuentan como aperturas.
+  const days = {}; const open = {}; const health = {}; const intents = [];
   for (const r of rows) {
-    const d = r.local_date; days[d] ??= { opens: 0, minutes: 0, apps: {} };
-    const isClose = String(r.app).startsWith('close:'); const app = isClose ? String(r.app).slice(6) : String(r.app); const t = new Date(r.at).getTime();
+    const d = r.local_date; days[d] ??= { opens: 0, minutes: 0, apps: {}, passes: 0, skips: 0 };
+    const raw = String(r.app); const ci = raw.indexOf(':'); const kind = ci > 0 ? raw.slice(0, ci) : 'open'; const rest = ci > 0 ? raw.slice(ci + 1) : raw;
+    const [app, why] = rest.split('|'); const t = new Date(r.at).getTime(); health[kind] = Math.max(health[kind] || 0, t);
+    if (kind === 'call') { health['call:' + app] = Math.max(health['call:' + app] || 0, t); continue; }
     const A = (days[d].apps[app] ??= { opens: 0, minutes: 0 });
-    if (!isClose) { days[d].opens++; A.opens++; open[app] = { t, d }; }
-    else if (open[app]) { const m = Math.min(60, (t - open[app].t) / 60000); if (m > 0) { A.minutes += m; days[d].minutes += m; } delete open[app]; }
+    if (kind === 'open') { days[d].opens++; A.opens++; open[app] = { t, d }; }
+    else if (kind === 'close') { if (open[app]) { const m = Math.min(60, (t - open[app].t) / 60000); if (m > 0) { A.minutes += m; days[d].minutes += m; } delete open[app]; } }
+    else if (kind === 'pass') { days[d].passes++; if (why) intents.push({ date: d, at: r.at, app, why }); }
+    else if (kind === 'skip') days[d].skips++;
   }
   for (const [app, o] of Object.entries(open)) { const m = Math.min(30, (nowMs - o.t) / 60000); if (m > 0 && m < 30) { days[o.d].apps[app].minutes += m; days[o.d].minutes += m; } }
   for (const v of Object.values(days)) { v.minutes = Math.round(v.minutes); for (const a of Object.values(v.apps)) a.minutes = Math.round(a.minutes); }
+  Object.defineProperty(days, '_health', { value: health, enumerable: false }); Object.defineProperty(days, '_intents', { value: intents.slice(-40), enumerable: false });
   return days;
 }
 export async function usageFor(id, date, back = 0) {
   const from = back ? E.addDays(date, -back) : date;
   const rows = await db.opensList(id, from, date); const days = usageFrom(rows);
-  return { today: days[date] || { opens: 0, minutes: 0, apps: {} }, days };
+  return { today: days[date] || { opens: 0, minutes: 0, apps: {}, passes: 0, skips: 0 }, days: { ...days }, health: days._health, intents: days._intents };
 }

@@ -114,11 +114,8 @@ En **Ajustes → Conexiones** cada app tiene sus pasos dentro. Resumen:
 | Área | App | Qué necesitas | Qué hace en LifeOS |
 |---|---|---|---|
 | Idiomas | Duolingo | Tu usuario (perfil público) | Racha y XP diarios; marca solo tu hábito |
-| Lectura | Hardcover | Token de hardcover.app → Ajustes → API | Libros del año, páginas por semana |
-| Estudio | Toggl Track | API token del perfil | Horas reales por asignatura |
 | Investigación | Zotero | User ID + clave de solo lectura | Papers guardados por semana |
 | Proyectos | GitHub | Usuario (token opcional) | Commits por semana |
-| Entreno | Hevy (Pro) | API key | Fuerza y volumen; marca el gym |
 | Entreno | Strava | STRAVA_CLIENT_ID/SECRET en Vercel y suscripción | Km corriendo y en bici (el coach IA no los ve) |
 | Finanzas | Banco (Revolut…) | EB_APP_ID y EB_PRIVATE_KEY de Enable Banking en Vercel | Saldo y gasto diario, solo lectura, 90 días |
 | Inversión | Trading 212 | API key + secret de solo lectura | Valor de la cartera |
@@ -126,6 +123,17 @@ En **Ajustes → Conexiones** cada app tiene sus pasos dentro. Resumen:
 
 Las claves van a tu servidor y se guardan en el Storage privado de tu Supabase (`conns/<tu ID>.json`); no vuelven al móvil.
 Con una app conectada, al crear un objetivo salen ideas con seguimiento automático, y un hábito puede marcarse solo.
+
+Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectura y Enfoque, o 2027 → Biblioteca).
+
+## 7c. Atajos y Siri
+
+Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
+
+- **Pausa y bloqueo** (automatización «Se abre»): te saca si toca bloquear; con la pausa consciente activada te enseña qué toca y te pregunta para qué entras.
+- **Tiempo de uso** (automatización «Se cierra»): minutos por app.
+- **Siri**: Justifica, Qué me toca, Hecho, Apunta, Empieza a estudiar, Para el enfoque, Voy por la página, Cómo estoy, Cuánto móvil llevo.
+- Marca **Ejecutar inmediatamente** y desactiva **Notificar al ejecutar** en cada automatización.
 
 ## 8. Calendario de la universidad (opcional)
 

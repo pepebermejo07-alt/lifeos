@@ -92,6 +92,20 @@ export function wakeTarget(s, date) {
 // datos de Whoop disponibles para todo el motor (la app y el servidor los fijan al cargar)
 let WHOOP = null; export const setWhoop = (w) => { WHOOP = w || null; };
 const whoopOf = (ctx = {}) => ctx.whoop || WHOOP;
+// Datos que registras en LifeOS (lectura, enfoque, ánimo) junto al historial de Whoop y otras apps
+let _LS = null; export const bindState = (s) => { _LS = s; };
+export function localHist(s) {
+  const H = {}; if (!s) return H; const at = (d) => (H[d] ??= {});
+  for (const [d, v] of Object.entries(s.reading?.log || {})) at(d).pages = (at(d).pages || 0) + (Number(v) || 0);
+  for (const b of s.reading?.books || []) if (b.status === 'done' && b.end && !s.deleted?.[b.id]) at(b.end).booksDone = (at(b.end).booksDone || 0) + 1;
+  for (const x of s.focus?.sessions || []) if (!s.deleted?.[x.id]) at(x.date).studyMin = (at(x.date).studyMin || 0) + x.min;
+  for (const [d, v] of Object.entries(s.log || {})) { if (v.mood) at(d).mood = v.mood; if (v.energy) at(d).energyLvl = v.energy; }
+  return H;
+}
+function histOf(ctx = {}) {
+  const base = whoopOf(ctx)?.history || {}; const L = localHist(ctx.s || _LS); if (!Object.keys(L).length) return base;
+  const H = { ...base }; for (const [d, v] of Object.entries(L)) H[d] = { ...(H[d] || {}), ...v }; return H;
+}
 export const WHOOP_METRICS = {
   sleepHours: { name: 'Sueño medio', unit: 'h', dir: 'up' }, sleepPerf: { name: 'Rendimiento del sueño', unit: '%', dir: 'up' },
   recovery: { name: 'Recuperación media', unit: '%', dir: 'up' }, hrv: { name: 'VFC media', unit: 'ms', dir: 'up' },
@@ -102,21 +116,20 @@ export const WHOOP_METRICS = {
   whoopAge: { name: 'WHOOP Age', unit: 'años', dir: 'down', manual: true }, pace: { name: 'Ritmo de envejecimiento', unit: 'x', dir: 'down', manual: true },
   // otras apps (Ajustes → Conexiones) y Atajos. week: suma semanal · year: suma del año · last: último valor
   duoXp: { name: 'XP de Duolingo', unit: 'XP/sem', dir: 'up', week: true, src: 'duolingo' }, duoStreak: { name: 'Racha de Duolingo', unit: 'días', dir: 'up', last: true, src: 'duolingo' },
-  pages: { name: 'Páginas leídas', unit: 'pág/sem', dir: 'up', week: true, src: 'hardcover' }, booksDone: { name: 'Libros terminados', unit: 'libros', dir: 'up', year: true, src: 'hardcover' },
-  studyMin: { name: 'Horas de estudio', unit: 'min/sem', dir: 'up', week: true, src: 'toggl' },
+  pages: { name: 'Páginas leídas', unit: 'pág/sem', dir: 'up', week: true, src: 'lifeos' }, booksDone: { name: 'Libros terminados', unit: 'libros', dir: 'up', year: true, src: 'lifeos' },
+  studyMin: { name: 'Tiempo de enfoque', unit: 'min/sem', dir: 'up', week: true, src: 'lifeos' }, mood: { name: 'Ánimo', unit: '/5', dir: 'up', src: 'lifeos' },
   papers: { name: 'Papers guardados', unit: '/sem', dir: 'up', week: true, src: 'zotero' }, commits: { name: 'Commits', unit: '/sem', dir: 'up', week: true, src: 'github' },
-  gymVolume: { name: 'Volumen de fuerza', unit: 'kg/sem', dir: 'up', week: true, src: 'hevy' }, hevyMin: { name: 'Minutos de fuerza (Hevy)', unit: 'min/sem', dir: 'up', week: true, src: 'hevy' },
   runKmW: { name: 'Km corriendo', unit: 'km/sem', dir: 'up', week: true, src: 'strava' }, rideKm: { name: 'Km en bici', unit: 'km/sem', dir: 'up', week: true, src: 'strava' },
   spend: { name: 'Gasto', unit: '€/sem', dir: 'down', week: true, src: 'bank' }, income: { name: 'Ingresos', unit: '€/mes', dir: 'up', month: true, src: 'bank' }, balance: { name: 'Saldo en cuenta', unit: '€', dir: 'up', last: true, src: 'bank' },
   portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'trading212' },
   mindful: { name: 'Mindfulness', unit: 'min/sem', dir: 'up', week: true, src: 'atajos' }, spendCard: { name: 'Gasto con Apple Pay', unit: '€/sem', dir: 'down', week: true, src: 'atajos' },
 };
 export const METRICS = WHOOP_METRICS;
-export const SOURCES = { whoop: 'Whoop', duolingo: 'Duolingo', hardcover: 'Hardcover', toggl: 'Toggl Track', zotero: 'Zotero', github: 'GitHub', hevy: 'Hevy', strava: 'Strava', bank: 'Banco', trading212: 'Trading 212', atajos: 'Atajos de iPhone', manual: 'Lo apuntas tú' };
+export const SOURCES = { lifeos: 'LifeOS', whoop: 'Whoop', duolingo: 'Duolingo', zotero: 'Zotero', github: 'GitHub', strava: 'Strava', bank: 'Banco', trading212: 'Trading 212', atajos: 'Atajos de iPhone', manual: 'Lo apuntas tú' };
 export const srcOf = (k) => WHOOP_METRICS[k]?.manual ? 'manual' : (WHOOP_METRICS[k]?.src || 'whoop');
 // valor de una métrica para objetivos y widgets, según su tipo
 export function metricValue(metric, date, window = 7, ctx = {}) {
-  const m = WHOOP_METRICS[metric] || {}; const H = whoopOf(ctx)?.history || {};
+  const m = WHOOP_METRICS[metric] || {}; const H = histOf(ctx);
   if (m.week) return weekSum(metric, date, ctx);
   if (m.year || m.month) { const from = m.year ? date.slice(0, 4) + '-01-01' : date.slice(0, 8) + '01'; let t = 0, any = false; for (const [d, v] of Object.entries(H)) if (d >= from && d <= date && v[metric] != null) { t += v[metric]; any = true; } return any ? Math.round(t * 10) / 10 : (Object.keys(H).length ? 0 : null); }
   if (m.last) { const ds = Object.keys(H).filter(d => d <= date && H[d][metric] != null).sort(); return ds.length ? H[ds.at(-1)][metric] : null; }
@@ -128,13 +141,13 @@ export const HEALTHSPAN_TEMPLATE = { title: 'Máximo rejuvenecimiento · WHOOP H
   { metric: 'strengthMin', target: 120 }, { metric: 'steps', target: 10000 }, { metric: 'vo2max', target: 55 }, { metric: 'rhr', target: 50 }, { metric: 'leanMass', target: 80 }] };
 export function manualValue(s, metric, date) { const l = (s.metrics?.[metric] || []).filter(x => x.date <= date).sort((a, b) => a.date.localeCompare(b.date)); return l.length ? l.at(-1).value : null; }
 export function weekSum(metric, date, ctx = {}) {
-  const H = whoopOf(ctx)?.history || {}; const mon = mondayOf(date); let sum = 0, any = false;
+  const H = histOf(ctx); const mon = mondayOf(date); let sum = 0, any = false;
   const val = (d) => metric === 'strengthMin' && H[d]?.hevyMin != null ? Math.max(H[d].strengthMin || 0, H[d].hevyMin) : H[d]?.[metric];
   for (let d = mon; d <= date; d = addDays(d, 1)) if (val(d) != null) { sum += val(d); any = true; }
   return any ? Math.round(sum) : 0;
 }
 export function weekAvg(metric, date, weeks = 4, ctx = {}) {
-  const H = whoopOf(ctx)?.history || {}; const out = [];
+  const H = histOf(ctx); const out = [];
   for (let w = 1; w <= weeks; w++) { const mon = addDays(mondayOf(date), -7 * w); let sum = 0, any = false; for (let i = 0; i < 7; i++) { const v = H[addDays(mon, i)]?.[metric]; if (v != null) { sum += v; any = true; } } if (any) out.push(sum); }
   return out.length ? Math.round(out.reduce((a, b) => a + b, 0) / out.length) : null;
 }
@@ -151,7 +164,7 @@ export function componentStatus(s, c, date, ctx = {}) {
   return { ...c, name: m.name, unit: m.unit, value: v, state: v == null ? 'nodata' : meets(v) ? 'ok' : 'behind', down };
 }
 export function whoopValue(metric, date, window = 7, ctx = {}) {
-  const H = whoopOf(ctx)?.history || {};
+  const H = histOf(ctx);
   if (metric === 'weight') { const ds = Object.keys(H).filter(d => d <= date && H[d].weight).sort(); return ds.length ? H[ds.at(-1)].weight : (whoopOf(ctx)?.body?.weight ?? null); }
   const vals = []; for (let i = 0; i < window; i++) { const v = H[addDays(date, -i)]?.[metric]; if (v != null) vals.push(v); }
   return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10 : null;
@@ -507,8 +520,12 @@ export function lockStatus(s, now, ctx = {}) {
   const mins = ctx.usage?.minutes ?? 0;
   if (L.usageLimit && mins > L.usageLimit && !excused(s, `usage:${date}`, nowISO))
     reasons.push({ key: `usage:${date}`, title: `${mins} min de pantalla hoy (límite ${L.usageLimit})`, excusable: true, temp: true });
+  // temporizador de enfoque en marcha: las apps vigiladas se bloquean hasta que lo pares
+  const fa = s.focus?.active;
+  if (fa && ctx.app && L.focusTimerLock !== false && !excused(s, `focusrun:${fa.start}`, nowISO))
+    reasons.push({ key: `focusrun:${fa.start}`, title: `Estás en enfoque${fa.subject ? ': ' + fa.subject : ''} (${Math.round(focusElapsed(fa, ctx.nowMs))} min)`, excusable: true, temp: true, focus: true });
   // modo foco: durante un bloque de estudio o crítico, las apps vigiladas se bloquean aunque vayas al día
-  if (L.focusLock && ctx.app && weekApproved(s, date)) {
+  if (L.focusLock && ctx.app && !fa && weekApproved(s, date)) {
     const plan = ctx.plan || buildDay(s, date, ctx); const { cur } = currentBlock(plan, min);
     if (cur && cur.checkable && !isDoneLike(cur.status) && (cur.kind === 'study' || (cur.critical && ['habit', 'project', 'aptitud', 'fixed'].includes(cur.kind))) && !excused(s, `focus:${date}:${cur.id}`, nowISO))
       reasons.push({ key: `focus:${date}:${cur.id}`, title: `Ahora toca ${cur.title} (hasta las ${fmt(cur.end)})`, blockId: cur.id, excusable: true, temp: true, focus: true });
@@ -561,6 +578,11 @@ export function coach(s, kind, b, key) {
 }
 export function notificationsFor(s, plan, ctx = {}) {
   if (plan.paused) return [];
+  const fa = s.focus?.active; const fx = [];
+  if (fa?.minutes && !fa.pausedAt) { const endMin = fa.startMin + fa.minutes + Math.round((fa.pausedMs || 0) / 60000); if (fa.date === plan.date) fx.push({ key: `focus:${fa.start}`, at: endMin, title: 'Enfoque completado', body: `${fa.minutes} min${fa.subject ? ' de ' + fa.subject : ''}. Para el temporizador y descansa ${fa.minutes >= 50 ? 10 : 5} min.`, url: '#/focus' }); }
+  return [...fx, ...notificationsForPlan(s, plan, ctx)];
+}
+function notificationsForPlan(s, plan, ctx = {}) {
   const d = plan.date;
   if (plan.unplanned) {
     const at = isoDow(d) === 7 ? planningAt(s) : hm('10:00');
@@ -626,6 +648,7 @@ export function streakOf(s, id, date) {
   return n;
 }
 export function goalProgress(s, g, today) {
+  bindState(s);
   const a = g.auto; let current = g.current ?? 0; let target = g.target ?? 1;
   if (a?.type === 'count') { current = 0; const from = a.from || `${s.edition || today.slice(0, 4)}-01-01`; for (const [d, v] of Object.entries(s.log || {})) if (d >= from && Object.entries(v.blocks || {}).some(([id, x]) => (id === a.prefix || id.startsWith(a.prefix + ':')) && x.status === 'done')) current++; }
   else if (a?.type === 'streak') current = streakOf(s, a.id, today);
@@ -881,6 +904,7 @@ export function periodList(s, today) {
 
 // ───────────────────────── contexto para el coach ─────────────────────────
 export function coachContext(s, n, ctx = {}) {
+  bindState(s);
   const p = buildDay(s, n.date, ctx); const L = [];
   L.push(`Usuario: ${s.profile?.name || '—'}. Hoy es ${prettyDate(n.date)}, son las ${fmt(n.min)}. LifeOS ${s.edition}.`);
   L.push(`Facciones: ${(s.factions || []).map(f => `${f.name} (id ${f.id})`).join(', ') || '—'}. Módulos activos: ${Object.keys(MODULES).filter(k => mod(s, k)).join(', ')}.`);
@@ -927,6 +951,10 @@ export function mergeStates(remote, local) {
   }
   out.weeks = { ...(remote.weeks || {}) }; for (const [k, w] of Object.entries(local.weeks || {})) if (!out.weeks[k] || (w.at || 0) >= (out.weeks[k].at || 0)) out.weeks[k] = w;
   out.reviews = { ...(remote.reviews || {}), ...(local.reviews || {}) };
+  out.reading = { books: byId(remote.reading?.books, local.reading?.books), log: { ...(remote.reading?.log || {}) } };
+  for (const [d, v] of Object.entries(local.reading?.log || {})) out.reading.log[d] = Math.max(v, out.reading.log[d] || 0);
+  { const rb = new Map((remote.reading?.books || []).map(b => [b.id, b])); out.reading.books = out.reading.books.map(b => { const r = rb.get(b.id); return r && (r.updatedAt || 0) > (b.updatedAt || 0) ? r : b; }); }
+  out.focus = { sessions: byId(remote.focus?.sessions, local.focus?.sessions), active: (local.focus?.at || 0) >= (remote.focus?.at || 0) ? local.focus?.active || null : remote.focus?.active || null, at: Math.max(local.focus?.at || 0, remote.focus?.at || 0) };
   out.metrics = {}; for (const m of new Set([...Object.keys(remote.metrics || {}), ...Object.keys(local.metrics || {})])) out.metrics[m] = byId(remote.metrics?.[m], local.metrics?.[m], x => x.date);
   for (const k of ['extraBlocks', 'overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   out.updatedAt = Math.max(remote.updatedAt || 0, local.updatedAt || 0);
@@ -949,7 +977,7 @@ export function applyExcuse(s, n, text, reasons) {
 // enlazados a una métrica (p. ej. Duolingo ≥ 1 XP) se marcan solos.
 export function applyExt(s, whoop, n) {
   let changed = false; const ext = whoop?.ext || {}; const H = whoop?.history || {};
-  if (mod(s, 'training')) for (const w of [...(ext.hevy?.workouts || []), ...(ext.strava?.workouts || [])]) {
+  if (mod(s, 'training')) for (const w of ext.strava?.workouts || []) {
     const isRun = RUN_RE.test(w.sport || ''); const key = `${isRun ? 'run' : 'gym'}:${w.id}`;
     if (s.log?.[w.date]?.blocks?.[key]) continue;
     if (Object.values(s.log?.[w.date]?.blocks || {}).some(x => x.source === 'whoop' && Math.abs((x.startMin ?? -999) - w.startMin) < 45)) { setBlock(s, w.date, key, 'linked', { source: w.id.split('-')[0], sport: w.sport, startMin: w.startMin, volume: w.volume, km: w.km }); changed = true; continue; }
@@ -968,12 +996,121 @@ export function applyExt(s, whoop, n) {
 export function extSummary(ctx, date) {
   const x = whoopOf(ctx)?.ext || {}; const L = [];
   if (x.duolingo?.ok) L.push(`Duolingo: racha ${x.duolingo.streak}, ${x.duolingo.today ? 'hecho hoy' : 'sin hacer hoy'}.`);
-  if (x.hardcover?.ok) L.push(`Lectura: ${x.hardcover.year} ${x.hardcover.year === 1 ? "libro" : "libros"} este año; leyendo ${(x.hardcover.reading || []).map(b => `${b.title}${b.pct != null ? ' ' + b.pct + '%' : ''}`).join(', ') || 'nada'}; ${metricValue('pages', date, 7, ctx)} páginas esta semana.`);
-  if (x.toggl?.ok) L.push(`Estudio (Toggl) esta semana: ${Math.round(metricValue('studyMin', date, 7, ctx) / 6) / 10} h · ${Object.entries(x.toggl.week || {}).slice(0, 4).map(([k, v]) => `${k} ${Math.round(v / 6) / 10} h`).join(', ')}.`);
+  const s = ctx.s || _LS; const R = s?.reading?.books?.filter(b => b.status === 'reading') || [];
+  if (s?.reading?.books?.length) L.push(`Lectura: ${metricValue('booksDone', date, 7, ctx)} libros este año; leyendo ${R.map(b => `${b.title}${b.pages ? ' ' + Math.round((b.cur || 0) / b.pages * 100) + '%' : ''}`).join(', ') || 'nada'}; ${metricValue('pages', date, 7, ctx)} páginas esta semana.`);
+  const fw = focusWeek(s, date); if (fw.total) L.push(`Enfoque esta semana: ${Math.round(fw.total / 6) / 10} h · ${Object.entries(fw.by).slice(0, 4).map(([k, v]) => `${k} ${Math.round(v / 6) / 10} h`).join(', ')}.`);
   if (x.zotero?.ok) L.push(`Investigación (Zotero): ${metricValue('papers', date, 7, ctx)} papers guardados esta semana, ${x.zotero.total} en total.`);
   if (x.github?.ok) L.push(`GitHub: ${metricValue('commits', date, 7, ctx)} commits esta semana.`);
-  if (x.hevy?.ok && x.hevy.last) L.push(`Último entreno en Hevy: ${x.hevy.last.sport} el ${x.hevy.last.date}, ${x.hevy.last.volume} kg de volumen.`);
   if (x.bank?.ok) L.push(`Banco: saldo ${x.bank.balance} €, gasto 7 días ${x.bank.week} €.`);
   if (x.trading212?.ok && x.trading212.total != null) L.push(`Cartera Trading 212: ${Math.round(x.trading212.total)} €${x.trading212.ppl != null ? ` (${x.trading212.ppl >= 0 ? '+' : ''}${Math.round(x.trading212.ppl)} €)` : ''}.`);
   return L;
+}
+
+
+// ───────────────────────── LECTURA ─────────────────────────
+// libros: { id, title, author, pages, cur, status: 'reading'|'queue'|'done', start, end, cover, updatedAt }
+export function readingOf(s) { s.reading ??= { books: [], log: {} }; s.reading.books ??= []; s.reading.log ??= {}; return s.reading; }
+export function logPage(s, date, bookId, page) {
+  const R = readingOf(s); const b = R.books.find(x => x.id === bookId); if (!b) return 0;
+  const p = Math.max(0, Math.round(Number(page) || 0)); const delta = Math.max(0, p - (b.cur || 0));
+  b.cur = b.pages ? Math.min(p, b.pages) : p; b.updatedAt = Date.now(); if (b.status === 'queue') { b.status = 'reading'; b.start ??= date; }
+  R.log[date] = (R.log[date] || 0) + delta;
+  if (b.pages && b.cur >= b.pages) { b.status = 'done'; b.end = date; }
+  return delta;
+}
+export function readingStats(s, date) {
+  const R = s?.reading || { books: [], log: {} }; const yr = date.slice(0, 4);
+  const done = (R.books || []).filter(b => b.status === 'done' && String(b.end || '').startsWith(yr) && !s.deleted?.[b.id]);
+  let streak = 0; let d = (R.log?.[date] || 0) > 0 ? date : addDays(date, -1);
+  while ((R.log?.[d] || 0) > 0 && streak < 999) { streak++; d = addDays(d, -1); }
+  const week = weekSum('pages', date, { s });
+  const last30 = Array.from({ length: 30 }, (_, i) => R.log?.[addDays(date, -i)] || 0); const avg = last30.reduce((a, b) => a + b, 0) / 30;
+  const live = (R.books || []).filter(b => !s.deleted?.[b.id]);
+  return { year: done.length, week, streak, today: R.log?.[date] || 0, avgDay: Math.round(avg), reading: live.filter(b => b.status === 'reading'), queue: live.filter(b => b.status === 'queue'), done: live.filter(b => b.status === 'done') };
+}
+
+// ───────────────────────── ENFOQUE (temporizador de estudio y trabajo) ─────────────────────────
+// s.focus = { active: { start, date, startMin, subject, blockId, minutes, pausedAt, pausedMs }, sessions: [...], at }
+export function focusElapsed(a, nowMs = Date.now()) { if (!a) return 0; return Math.max(0, ((a.pausedAt || nowMs) - a.start - (a.pausedMs || 0)) / 60000); }
+export function focusStart(s, n, { subject = '', blockId = null, minutes = null } = {}, nowMs = Date.now()) {
+  s.focus ??= { sessions: [] }; s.focus.sessions ??= [];
+  if (s.focus.active) focusStop(s, n, nowMs);
+  s.focus.active = { start: nowMs, date: n.date, startMin: n.min, subject: String(subject || '').slice(0, 60), blockId, minutes: minutes ? Number(minutes) : null, pausedMs: 0, pausedAt: null };
+  s.focus.at = nowMs; return s.focus.active;
+}
+export function focusPause(s, nowMs = Date.now()) { const a = s.focus?.active; if (!a) return; if (a.pausedAt) { a.pausedMs += nowMs - a.pausedAt; a.pausedAt = null; } else a.pausedAt = nowMs; s.focus.at = nowMs; }
+export function focusStop(s, n, nowMs = Date.now()) {
+  const a = s.focus?.active; if (!a) return null; const min = Math.round(focusElapsed(a, nowMs)); s.focus.active = null; s.focus.at = nowMs;
+  if (min < 1) return { min: 0 };
+  const ses = { id: uid(), date: a.date, startMin: a.startMin, min, subject: a.subject, blockId: a.blockId };
+  s.focus.sessions.push(ses); if (s.focus.sessions.length > 800) s.focus.sessions = s.focus.sessions.slice(-800);
+  if (a.blockId) { const b = buildDay(s, a.date, {}).blocks.find(x => x.id === a.blockId); if (b && b.checkable && !isDoneLike(b.status) && min >= (b.end - b.start) * 0.6) { setBlock(s, a.date, b.id, 'done', { source: 'lifeos', focusMin: min }); ses.marked = true; } }
+  return ses;
+}
+export function focusWeek(s, date) {
+  const mon = mondayOf(date); const by = {}; let total = 0;
+  for (const x of s?.focus?.sessions || []) if (x.date >= mon && x.date <= date && !s.deleted?.[x.id]) { const k = x.subject || 'Sin asunto'; by[k] = (by[k] || 0) + x.min; total += x.min; }
+  return { total, by: Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1])) };
+}
+// asuntos sugeridos para el temporizador: asignaturas del cuatrimestre, proyectos y lo último que usaste
+export function focusSubjects(s, date) {
+  const L = []; const t = activeTerm(s, date); for (const x of t?.subjects || []) L.push(typeof x === 'string' ? x : x.name);
+  for (const p of s.projects || []) if (!p.done && !s.deleted?.[p.id]) L.push(p.title || p.name);
+  for (const x of (s.focus?.sessions || []).slice(-40).reverse()) if (x.subject) L.push(x.subject);
+  return [...new Set(L.filter(Boolean))].slice(0, 12);
+}
+
+// ───────────────────────── ENERGÍA (ritmo circadiano) Y DEUDA DE SUEÑO ─────────────────────────
+// Modelo general a partir de la hora real de despertar: arranque, pico de mañana, bajón, segundo pico y ventana de sueño.
+export function energyZones(wake) {
+  return [
+    { from: wake, to: wake + 90, k: 'groggy', name: 'Arranque', tip: 'Luz, agua y nada difícil' },
+    { from: wake + 120, to: wake + 300, k: 'peak', name: 'Pico', tip: 'Lo más difícil del día' },
+    { from: wake + 420, to: wake + 540, k: 'dip', name: 'Bajón', tip: 'Tareas fáciles, paseo o siesta corta' },
+    { from: wake + 600, to: wake + 720, k: 'peak2', name: 'Segundo pico', tip: 'Entreno o repaso' },
+    { from: wake + 840, to: wake + 960, k: 'wind', name: 'Ventana de sueño', tip: 'Pantallas fuera, luz baja' },
+  ];
+}
+export function energyLevel(wake, min) { // 0–1, solo para dibujar la curva
+  const x = (min - wake) / 60; if (x < 0) return .12;
+  const g = (c, w, h) => h * Math.exp(-((x - c) ** 2) / (2 * w * w));
+  return Math.max(.08, Math.min(1, .22 + Math.min(1, x / 1.6) * .25 + g(3.5, 1.4, .45) - g(8, 1, .22) + g(11, 1.2, .28) - Math.max(0, x - 13) * .12));
+}
+export function energyNow(s, n, ctx = {}) {
+  const w = whoopOf(ctx); const real = w?.sleep?.date === n.date && w.sleep.endMin != null ? w.sleep.endMin : null; const p = buildDay(s, n.date, ctx);
+  const wake = real ?? p.wake ?? 8 * 60;
+  const zones = energyZones(wake); const zone = zones.find(z => n.min >= z.from && n.min < z.to) || null;
+  const next = zones.find(z => z.from > n.min) || null;
+  return { wake, real: real != null, zones, zone, next, level: energyLevel(wake, n.min) };
+}
+export function sleepDebt(ctx = {}, date, need = 8, nights = 7) {
+  const H = histOf(ctx); let debt = 0, k = 0;
+  for (let i = 0; i < nights; i++) { const h = H[addDays(date, -i)]?.sleepHours; if (h != null) { debt += need - h; k++; } }
+  return k ? { hours: Math.max(0, Math.round(debt * 10) / 10), nights: k, need } : null;
+}
+
+// ───────────────────────── ÁNIMO Y CORRELACIONES ─────────────────────────
+export function setMood(s, date, mood, energy, note) {
+  s.log ??= {}; s.log[date] ??= { blocks: {} }; const L = s.log[date];
+  if (mood) L.mood = mood; if (energy) L.energy = energy; if (note != null) L.moodNote = String(note).slice(0, 200); L.moodAt = Date.now();
+}
+// ¿Qué acompaña a tus mejores días? Compara el ánimo medio con y sin cada factor (mínimo 8 días con ánimo).
+export function insights(s, date, ctx = {}) {
+  const H = histOf({ ...ctx, s }); const days = Array.from({ length: 60 }, (_, i) => addDays(date, -i)).filter(d => H[d]?.mood);
+  if (days.length < 8) return { need: 8 - days.length, list: [], days: days.length };
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  const F = [
+    ['Duermes 7,5 h o más', d => H[d]?.sleepHours != null ? H[d].sleepHours >= 7.5 : null],
+    ['Recuperación en verde', d => H[d]?.recovery != null ? H[d].recovery >= 67 : null],
+    ['Entrenas', d => Object.entries(s.log?.[d]?.blocks || {}).some(([k, v]) => /^(gym|run|comp:|workout)/.test(k) && v.status === 'done')],
+    ['Más de 1 h de enfoque', d => (H[d]?.studyMin || 0) >= 60],
+    ['Lees', d => (H[d]?.pages || 0) > 0],
+    ['Cumples el 80 % del plan', d => { const sc = dayScore(s, d); return sc ? sc.pct >= 80 : null; }],
+  ];
+  const list = [];
+  for (const [name, f] of F) {
+    const yes = [], no = []; for (const d of days) { const v = f(d); if (v === true) yes.push(H[d].mood); else if (v === false) no.push(H[d].mood); }
+    if (yes.length >= 3 && no.length >= 3) list.push({ name, diff: Math.round((avg(yes) - avg(no)) * 10) / 10, yes: Math.round(avg(yes) * 10) / 10, no: Math.round(avg(no) * 10) / 10 });
+  }
+  return { need: 0, days: days.length, avg: Math.round(avg(days.map(d => H[d].mood)) * 10) / 10, list: list.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)) };
 }

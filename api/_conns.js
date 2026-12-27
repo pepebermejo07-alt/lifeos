@@ -52,42 +52,6 @@ export const PROVIDERS = {
       return { streak: u.streak, totalXp: u.totalXp, today: ext, xpToday: H[t].duoXp, lang: u.learningLanguage };
     },
   },
-  hardcover: {
-    name: 'Hardcover', every: 120, fields: [{ k: 'token', label: 'Token de la API (con «Bearer»)', secret: true }],
-    help: 'hardcover.app → Ajustes → API. Copia el token entero.',
-    async sync(c, st, H) {
-      const q = `{ me { user_books(where: {status_id: {_in: [2, 3]}}, order_by: {updated_at: desc}, limit: 60) { status_id book { title pages } user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages finished_at } } } }`;
-      const auth = c.token.startsWith('Bearer') ? c.token : `Bearer ${c.token}`;
-      const { data } = await j('https://api.hardcover.app/v1/graphql', { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) });
-      if (data.errors) throw new Error(data.errors[0]?.message || 'Hardcover');
-      const me = Array.isArray(data.data.me) ? data.data.me[0] : data.data.me; const ub = me?.user_books || [];
-      const year = today(st).slice(0, 4); const fin = {};
-      for (const b of ub) { const f = b.user_book_reads?.[0]?.finished_at; if (b.status_id === 3 && f) { const d = String(f).slice(0, 10); fin[d] = (fin[d] || 0) + 1; } }
-      for (const d of Object.keys(H)) if (H[d].booksDone && !fin[d] && d.startsWith(year)) delete H[d].booksDone;
-      for (const [d, n] of Object.entries(fin)) H[d] = { ...(H[d] || {}), booksDone: n };
-      // páginas: diferencia de progreso total respecto al día anterior
-      const reading = ub.filter(b => b.status_id === 2).map(b => ({ title: b.book?.title, pages: b.book?.pages, at: b.user_book_reads?.[0]?.progress_pages || 0 }));
-      const total = reading.reduce((a, b) => a + b.at, 0) + ub.filter(b => b.status_id === 3 && String(b.user_book_reads?.[0]?.finished_at || '').startsWith(year)).reduce((a, b) => a + (b.book?.pages || 0), 0);
-      const t = today(st); const prev = Object.keys(H).filter(d => d < t && H[d].pagesTotal != null).sort().at(-1);
-      H[t] = { ...(H[t] || {}), pagesTotal: total, pages: Math.max(0, total - (prev ? H[prev].pagesTotal : total)) };
-      return { reading: reading.slice(0, 3).map(b => ({ title: b.title, pct: b.pages ? Math.round(b.at / b.pages * 100) : null })), year: Object.entries(fin).filter(([d]) => d.startsWith(year)).reduce((a, [, n]) => a + n, 0) };
-    },
-  },
-  hevy: {
-    name: 'Hevy', every: 60, fields: [{ k: 'key', label: 'API key (Hevy Pro)', secret: true }], help: 'hevy.com → Settings → Developer → Generate API key.',
-    async sync(c, st, H) {
-      const { data } = await j('https://api.hevyapp.com/v1/workouts?page=1&pageSize=10', { headers: { 'api-key': c.key } });
-      const days = {}; const list = [];
-      for (const w of data.workouts || []) {
-        const d = dateOf(w.start_time, st); const min = (new Date(w.end_time) - new Date(w.start_time)) / 60000;
-        let vol = 0, sets = 0; for (const ex of w.exercises || []) for (const s of ex.sets || []) if (s.type !== 'warmup') { sets++; vol += (s.weight_kg || 0) * (s.reps || 0); }
-        const x = (days[d] ??= { hevyMin: 0, gymVolume: 0 }); x.hevyMin += min; x.gymVolume += vol;
-        list.push({ id: 'hevy-' + w.id, date: d, startMin: E.localNow(tz(st), new Date(w.start_time)).min, sport: w.title || 'Fuerza', strength: true, min: Math.round(min), sets, volume: Math.round(vol) });
-      }
-      putDays(H, days, ['hevyMin', 'gymVolume']);
-      return { last: list[0] || null, workouts: list.filter(w => w.date >= E.addDays(today(st), -7)) };
-    },
-  },
   strava: {
     name: 'Strava', every: 60, oauth: true, env: ['STRAVA_CLIENT_ID', 'STRAVA_CLIENT_SECRET'],
     authUrl: (req, u) => `https://www.strava.com/oauth/authorize?${new URLSearchParams({ client_id: process.env.STRAVA_CLIENT_ID, redirect_uri: `${origin(req)}/api/connect/strava/callback`, response_type: 'code', approval_prompt: 'auto', scope: 'activity:read_all', state: u })}`,
@@ -101,25 +65,6 @@ export const PROVIDERS = {
       for (const a of data || []) { const d = dateOf(a.start_date, st); if (!days[d]) continue; const km = (a.distance || 0) / 1000; if (/Run/.test(a.sport_type || a.type)) days[d].runKmW += km; if (/Ride/.test(a.sport_type || a.type)) days[d].rideKm += km; list.push({ id: 'strava-' + a.id, date: d, startMin: E.localNow(tz(st), new Date(a.start_date)).min, sport: a.sport_type || a.type, km: r1(km) }); }
       putDays(H, days, ['runKmW', 'rideKm']);
       return { workouts: list.filter(w => w.date >= E.addDays(today(st), -7)), noAI: true };
-    },
-  },
-  toggl: {
-    name: 'Toggl Track', every: 30, fields: [{ k: 'token', label: 'API token', secret: true }], help: 'track.toggl.com → Profile → API Token (abajo del todo).',
-    async sync(c, st, H) {
-      const auth = { Authorization: 'Basic ' + Buffer.from(`${c.token}:api_token`).toString('base64') };
-      const from = E.addDays(today(st), -13), to = E.addDays(today(st), 1);
-      const [{ data: ents }, { data: projs }] = await Promise.all([j(`https://api.track.toggl.com/api/v9/me/time_entries?start_date=${from}&end_date=${to}`, { headers: auth }), j('https://api.track.toggl.com/api/v9/me/projects', { headers: auth }).catch(() => ({ data: [] }))]);
-      const pn = Object.fromEntries((projs || []).map(p => [p.id, p.name]));
-      const days = {}; for (let i = 0; i < 14; i++) days[E.addDays(today(st), -i)] = { studyMin: 0 };
-      const byProj = {}; const blocks = [];
-      for (const e of ents || []) {
-        const sec = e.duration >= 0 ? e.duration : (Date.now() / 1000 + e.duration); const d = dateOf(e.start, st); if (!days[d]) continue;
-        const min = sec / 60; days[d].studyMin += min; const p = pn[e.project_id] || e.description || 'Sin proyecto';
-        if (d >= E.mondayOf(today(st))) byProj[p] = (byProj[p] || 0) + min;
-        blocks.push({ date: d, title: p, desc: e.description || '', min: Math.round(min), running: e.duration < 0 });
-      }
-      putDays(H, days, ['studyMin']);
-      return { week: Object.fromEntries(Object.entries(byProj).map(([k, v]) => [k, Math.round(v)]).sort((a, b) => b[1] - a[1])), entries: blocks.filter(b => b.date === today(st)), running: blocks.find(b => b.running) || null };
     },
   },
   zotero: {
