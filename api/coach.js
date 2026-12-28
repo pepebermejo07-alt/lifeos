@@ -23,6 +23,7 @@ export default async function handler(req, res) {
     if (!ID_RE.test(u || '')) return send(res, 400, { error: 'ID no válido' });
     const user = await db.getUser(u); const s = user?.state; if (!s?.profile) return send(res, 404, { error: 'Sin datos' });
     E.setWhoop(user.whoop); const n = E.logicalNow(E.localNow(s.profile.tz || 'Europe/Madrid'));
+    const coachCtx = () => { try { return E.coachContext(s, n, { whoop: user.whoop }); } catch { return ''; } };
     const call = async (payload) => {
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: process.env.AI_MODEL_COACH || 'claude-sonnet-5-5', max_tokens: 900, ...payload }) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || `IA ${r.status}`); return j;
@@ -32,6 +33,11 @@ export default async function handler(req, res) {
       const j = await call({ max_tokens: 900, messages: [{ role: 'user', content: `Convierte este objetivo en un objetivo compuesto de LifeOS. Usa SOLO estas métricas: ${keys}. Para cada una elige el umbral objetivo (el valor mínimo del rango «máximo beneficio»; si hay techo superior, ponlo en max). Responde SOLO JSON: {"title":"título corto en español","components":[{"metric":"clave","target":número,"max":número opcional}]}. Texto:\n${String(body.text || stats || '').slice(0, 6000)}` }] });
       const txt = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''); const m = txt.match(/\{[\s\S]*\}/);
       return m ? send(res, 200, JSON.parse(m[0])) : send(res, 502, { error: 'Respuesta no válida' });
+    }
+    if (mode === 'review') {
+      const d0 = body.draft || {}; const ctx = coachCtx();
+      const j = await call({ max_tokens: 700, messages: [{ role: 'user', content: `Eres el coach de LifeOS (tono ${TONE[s.profile.tone] || TONE.exigente}). Con estos datos escribe la revisión del domingo en español: 1 frase de balance y 3–5 ajustes concretos para la semana que viene (formato: una línea por punto, empezando por «· »). Basado SOLO en los datos, sin inventar. Céntrate en el control: patrones de excusas, días flojos y qué recortar o mover.\n\nBorrador de reglas:\n${(d0.lines || []).map(l => '- ' + l.t).join('\n')}\n\nContexto:\n${ctx}` }] });
+      return send(res, 200, { text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim() });
     }
     if (mode === 'wrapped') {
       const j = await call({ max_tokens: 120, messages: [{ role: 'user', content: `Escribe UNA frase (máx. 18 palabras, en español, segunda persona, tono ${TONE[s.profile.tone] || TONE.exigente}) que resuma este periodo de LifeOS. Sin emojis, sin comillas. Datos: ${JSON.stringify(stats).slice(0, 3000)}` }] });

@@ -141,6 +141,20 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Modo dormir** (Ajustes → Bloqueo): bloquea las redes antes de acostarte. En Atajos hay una receta para que la alarma se ponga sola con tu hora de mañana.
 - **Ajustes → Apariencia → Foto de fondo**: tu foto detrás de todo, con tarjetas de cristal.
 
+## 7b3. Control, notas, agenda, dinero y cuerpo
+
+- **Borrador del domingo**: en el paso «¿Cómo va cada día?» LifeOS te propone la semana (entrevistas, viajes, días que se te caen, cosas que vas sobrado). «Aplicar cargas sugeridas» las pone de golpe; con clave de IA, «Mejorar con IA» lo reescribe.
+- **No cabe todo**: en la propuesta te avisa de los días en que algo no ha entrado.
+- **Por qué está aquí**: abre cualquier bloque de Hoy y verás de dónde sale.
+- **Tus patrones** (Evolución): qué día cumples menos, qué bloque se te cae siempre el mismo día (con botón para quitarlo ese día) y qué excusa repites.
+- **Notas** (2027 → Notas): cada asignatura con sus porcentajes y tu objetivo. Te dice qué necesitas en lo que queda. «Simulacro de examen» abre el foco con la duración real y al acabar te pones nota.
+- **Agenda** (2027 → Agenda): escribe en Hoy «entrevista con X el jueves a las 10», «delegar a Marta: …» o «regalo para mamá: …». Las entrevistas traen preparación el día antes; al acabar una reunión te pregunta si hay algo nuevo. Los viajes ponen el modo viaje, la rutina de hotel y la maleta el día antes.
+- **Movimientos periódicos** (Cartera): aportaciones, ahorro, ingresos o pagos fijos. El día que toca aparece en Hoy; al marcarlo se apunta y, si es una aportación, se suma a la posición.
+- **Cuerpo** (Salud → Cuerpo): apunta tu peso, altura y peso objetivo. IMC, ritmo por semana y fecha estimada.
+- **Sueño**: 14 noches contra tu objetivo, deuda, regularidad de la hora de acostarte y pasos.
+- **Salgo**: marca «Salgo» en el día al planificar. Hora de volver en Ajustes → Bloqueo.
+- **Logros y «vas sobrado»** (2027): discretos. Si llevas semanas cumpliendo, te propone subir el listón.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

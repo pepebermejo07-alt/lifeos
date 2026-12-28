@@ -12,7 +12,7 @@ export const MODULES = {
   habits:    { name: 'Hábitos', desc: 'Hábitos diarios con tiempo o comprobación' },
   projects:  { name: 'Proyectos', desc: 'Seguimiento y registro de proyectos personales' },
   finance:   { name: 'Finanzas', desc: 'Ahorro y aportaciones periódicas' },
-  aptitude:  { name: 'Aptitud del mes', desc: 'Una habilidad nueva cada mes, con pasos' },
+  aptitude:  { name: 'Habilidad del mes', desc: 'Algo nuevo que aprender cada mes, con su hueco reservado' },
   close:     { name: 'Cierre del día', desc: 'Repaso nocturno y apuntar lo nuevo' },
 };
 export const MODES = { normal: 'Normal', vacaciones: 'Vacaciones', finde: 'Fin de semana', examen: 'Examen', postfiesta: 'Post-fiesta', viaje: 'Viaje', descanso: 'Descanso' };
@@ -100,6 +100,8 @@ export function localHist(s) {
   for (const b of s.reading?.books || []) if (b.status === 'done' && b.end && !s.deleted?.[b.id]) at(b.end).booksDone = (at(b.end).booksDone || 0) + 1;
   for (const x of s.focus?.sessions || []) if (!s.deleted?.[x.id]) at(x.date).studyMin = (at(x.date).studyMin || 0) + x.min;
   for (const [d, v] of Object.entries(s.log || {})) { if (v.mood) at(d).mood = v.mood; if (v.energy) at(d).energyLvl = v.energy; }
+  for (const m of s.finance?.moves || []) if (['aportacion', 'ahorro'].includes(m.kind) && !s.deleted?.[m.id]) at(m.date).aport = (at(m.date).aport || 0) + (Number(m.amount) || 0);
+  for (const x of s.metrics?.weight || []) at(x.date).weight = Number(x.value);
   return H;
 }
 function histOf(ctx = {}) {
@@ -121,7 +123,7 @@ export const WHOOP_METRICS = {
   papers: { name: 'Papers guardados', unit: '/sem', dir: 'up', week: true, src: 'zotero' }, commits: { name: 'Commits', unit: '/sem', dir: 'up', week: true, src: 'github' },
   runKmW: { name: 'Km corriendo', unit: 'km/sem', dir: 'up', week: true, src: 'strava' }, rideKm: { name: 'Km en bici', unit: 'km/sem', dir: 'up', week: true, src: 'strava' },
   spend: { name: 'Gasto', unit: '€/sem', dir: 'down', week: true, src: 'bank' }, income: { name: 'Ingresos', unit: '€/mes', dir: 'up', month: true, src: 'bank' }, balance: { name: 'Saldo en cuenta', unit: '€', dir: 'up', last: true, src: 'bank' },
-  portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'lifeos' },
+  portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'lifeos' }, portfolioRet: { name: 'Rentabilidad de la cartera', unit: '%', dir: 'up', last: true, src: 'lifeos' }, aport: { name: 'Aportado y ahorrado', unit: '€/mes', dir: 'up', month: true, src: 'lifeos' },
   mindful: { name: 'Mindfulness', unit: 'min/sem', dir: 'up', week: true, src: 'atajos' }, spendCard: { name: 'Gasto con Apple Pay', unit: '€/sem', dir: 'down', week: true, src: 'atajos' },
 };
 export const METRICS = WHOOP_METRICS;
@@ -175,6 +177,7 @@ function whoopToday(ctx, date) {
 }
 export function dayMode(s, date, ctx = {}) {
   const o = s.overrides?.[date]?.mode; if (o) return o;
+  if (tripOn(s, date)) return 'viaje';
   if (mod(s, 'study') && examSoon(s, date)) return 'examen';
   if (dayInfo(s, addDays(date, -1)).party) return 'postfiesta';
   const { sleep } = whoopToday(ctx, date);
@@ -268,7 +271,7 @@ function planningBlock(s, date, at) {
 }
 
 export function buildDay(s, date, ctx = {}) {
-  const base = { date, blocks: [], notes: [], wake: null, bed: null, nextWake: null };
+  const base = { date, blocks: [], notes: [], wake: null, bed: null, nextWake: null, unplaced: [] };
   if (!isActive(s, date)) return { ...base, mode: 'pausa', paused: true };
   if (!weekApproved(s, date)) {
     const at = isoDow(date) === 7 ? planningAt(s) : Math.max(hm('09:00'), ctx.nowMin ?? 0);
@@ -309,6 +312,7 @@ export function buildDay(s, date, ctx = {}) {
   for (const e of s.calendar?.events || []) if (e.date === date && e.start && !e.allDay)
     fixed.push({ id: `cal:${e.uid}`, kind: 'cal', start: hm(e.start), end: e.end ? hm(e.end) : hm(e.start) + 60, title: e.title, faction: null, checkable: false });
   for (const x of s.extraBlocks?.[date] || []) if (x.start) fixed.push({ checkable: true, ...x, start: hm(x.start), end: hm(x.start) + x.minutes });
+  const later = []; agendaDay(s, date, fixed, later);
 
   // trayectos y comidas
   const classes = fixed.filter(b => b.place === 'uni').sort((a, b) => a.start - b.start);
@@ -378,17 +382,19 @@ export function buildDay(s, date, ctx = {}) {
     if (moved) notes.push(`Día reajustado a las ${fmt(R.from)}: ${moved} bloque${moved > 1 ? 's' : ''} recolocado${moved > 1 ? 's' : ''}.`);
   }
   const windows = makeWindows([...blocks, ...(frozen ? [...frozen.values()] : [])], from, eveningEnd);
+  const unplaced = [];
   const flex = (item, dur, opts = {}) => {
     if (info.removed.includes(item.id)) return null;
     if (frozen?.has(item.id)) { const f = frozen.get(item.id); return push({ ...item, start: f.start, end: f.end }); }
     const slot = placeIn(windows, dur, opts);
-    if (!slot) { if (item.critical && opts.maxEnd === undefined) notes.push(`No cabe hoy: ${item.title}`); return null; }
+    if (!slot) { if (opts.maxEnd === undefined && opts.minStart === undefined) { unplaced.push({ title: item.title, critical: !!item.critical, min: dur }); if (item.critical) notes.push(`No cabe hoy: ${item.title}`); } return null; }
     return push({ ...item, start: slot.start, end: slot.end });
   };
 
   // recordatorios
   const F = mod(s, 'finance');
   if (F && s.finance?.weeklyAmount && dow === (s.finance.weeklyDay || 1)) flex({ id: 'fin:weekly', kind: 'reminder', title: `Aportación semanal · ${s.finance.weeklyAmount} €`, detail: s.finance.weeklyNote || '', faction: mf(s, 'finance') }, 5);
+  for (const r of recurringDue(s, date)) flex({ id: `fin:rec:${r.id}`, kind: 'reminder', title: `${{ aportacion: 'Aportación', ahorro: 'Apartar ahorro', ingreso: 'Ingreso', gasto: 'Pago' }[r.kind] || 'Movimiento'} · ${r.amount} €`, detail: r.name || '', faction: mf(s, 'finance'), recId: r.id }, 5);
   for (const t of s.tasks || []) if (!t.done && t.date === date && ['entrega', 'tarea', 'trabajo'].includes(t.type))
     flex({ id: `due:${t.id}`, kind: 'reminder', title: `Entrega hoy · ${t.subject || t.title}`, detail: t.title, faction: mf(s, 'study'), critical: true, taskId: t.id }, 5);
 
@@ -399,7 +405,7 @@ export function buildDay(s, date, ctx = {}) {
     const plan = trainingFor(s, dow); const ws = weekStats(s, date);
     const gymDur = (T.gymMin || 75) + (T.gymTravel || 20);
     let w = null;
-    const pb = s.planB?.[date];
+    const pb = s.planB?.[date] || (tripOn(s, date)?.routineId ? { id: tripOn(s, date).routineId } : null);
     if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: pb ? (pb.min || r?.min || 40) : gymDur, routineId: r?.id }; }
     else if (plan === 'run') { const km = T.runKm || 3; w = { id: 'run', kind: 'run', title: `Correr ${String(km).replace('.', ',')} km`, detail: 'Ritmo cómodo', critical: true, dur: Math.round(10 + km * 7.5) }; }
     else if ((ws.gymPlan - ws.gym > 0 || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
@@ -449,6 +455,8 @@ export function buildDay(s, date, ctx = {}) {
 
   // programas que has añadido tú (lectura, publicar, repaso, personas)
   programsDay(s, date, ctx, env, flex, push, notes);
+  // agenda: preparar entrevistas, preguntar por lo delegado, regalos, maleta
+  for (const [it, dur, o] of later) flex({ faction: null, ...it }, dur, o) || (it.critical && flex({ faction: null, ...it }, dur, {}));
 
   // cardio para el objetivo de esfuerzo
   if (ad.cardio && mod(s, 'training') && !parked('training') && !light && !exam && !blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind) && b.id !== 'goal:walk'))
@@ -474,13 +482,18 @@ export function buildDay(s, date, ctx = {}) {
     if (reading) push({ id: `habit:${reading.id}`, kind: 'habit', start: bed - (reading.minutes || 20) - 5, end: bed - 5, title: reading.title, detail: reading.detail || '', faction: reading.faction, critical: !!reading.critical });
     if (mod(s, 'close')) { let at = Math.min(dinnerAt + 35, bed - 60); for (const b of blocks) if (['fixed', 'class', 'exam', 'cal'].includes(b.kind) && b.start < at + 10 && b.end > at) at = b.end + 5; push({ id: 'close', kind: 'close', start: at, end: at + 10, title: 'Cierre del día', detail: 'Marca lo hecho y apunta lo nuevo', faction: mf(s, 'close'), critical: true, url: '#/close' }); }
     if (W) push({ id: 'sleep', kind: 'sleep', start: bed, end: bed + 5, title: 'A dormir', detail: `Mañana, ${fmt(nextWake)}`, faction: mf(s, 'wake'), checkable: false });
-  } else push({ id: 'party', kind: 'fixed', start: hm('20:30'), end: hm('20:40'), title: 'Noche fuera', detail: 'Mañana, modo post-fiesta', faction: null, checkable: false });
+  } else {
+    const PT = s.settings?.party || {}; let back = hm(PT.back || '03:00'); if (back < 12 * 60) back += 1440;
+    push({ id: 'party:prep', kind: 'meal', start: hm('20:00'), end: hm('20:20'), title: 'Antes de salir', detail: 'Cena con proteína y dos vasos de agua', faction: mf(s, 'nutrition'), checkable: true });
+    push({ id: 'party', kind: 'party', start: hm('20:30'), end: hm('20:40'), title: 'Noche fuera', detail: `Un vaso de agua por copa · vuelta a las ${fmt(back % 1440)}`, faction: null, checkable: false });
+    push({ id: 'party:back', kind: 'party', start: back, end: back + 5, title: 'Hora de volver', detail: 'Agua y a dormir: mañana el plan va suave', faction: null, checkable: false });
+  }
 
   const has = (id) => blocks.some(b => b.id === id || b.id.startsWith(id));
   for (const nt of ad.notes) { const ok = { cardio: has('goal:cardio'), hiit: has('goal:hiit'), walk: has('goal:walk'), extra: has('comp:'), bed: !info.party && !!W, consistency: !!W }[nt.k] ?? true; if (ok) notes.push(nt.t); }
   blocks.sort((a, b) => a.start - b.start || a.end - b.end);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
-  return { date, mode, wake, bed: W ? bed : null, nextWake: W ? nextWake : null, blocks, notes, recovery, sleep, party: info.party, exam, load: info.load };
+  return { date, mode, wake, bed: W ? bed : null, nextWake: W ? nextWake : null, blocks, notes, recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date) };
 }
 
 export function currentAptitude(s, date) { return s.aptitude?.months?.[date.slice(0, 7)] || null; }
@@ -769,6 +782,9 @@ export function parseCapture(text, s, today) {
   if (!date) { const dn = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']; for (let i = 0; i < 7; i++) if (new RegExp('\\b' + dn[i] + '\\b').test(t)) { date = addDays(today, (i + 1 - isoDow(today) + 7) % 7 || 7); break; } }
   const tm = t.match(/\b(?:a las\s*)?(\d{1,2})[:h](\d{2})\b/) || t.match(/\ba las (\d{1,2})\b()/);
   const time = tm ? `${tm[1].padStart(2, '0')}:${tm[2] || '00'}` : null;
+  if ((m = t.match(/^(reunion|entrevista|llamada)\b/))) { const w = raw.match(/\bcon\s+([^,]+?)(?=\s+(?:el|este|esta|hoy|mañana|manana|pasado|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo|a las|\d)|$)/i); return { kind: 'meeting', mkind: m[1], with: w ? w[1].trim() : '', date: date || today, time, title: raw }; }
+  if ((m = raw.match(/^(?:delegar|delego|encargar|pedir)\s+(?:a\s+)?([^:,]+?)\s*[:,]\s*(.+)$/i))) return { kind: 'delegate', who: m[1].trim(), what: m[2].trim(), due: date || addDays(today, 3) };
+  if ((m = raw.match(/^regalo\s+(?:para\s+)?([^:,]+?)\s*[:,]\s*(.*)$/i))) return { kind: 'gift', who: m[1].trim(), idea: m[2].trim(), date };
   return { kind: 'task', type, subject, date, time, title: raw };
 }
 
@@ -779,6 +795,9 @@ export function setBlock(s, date, id, status, extra = {}) {
 }
 export function applyCapture(s, x, date) {
   if (x.kind === 'party') { s.log ??= {}; (s.log[date] ??= { blocks: {} }).party = true; return 'Apuntado: noche fuera. Mañana, modo post-fiesta.'; }
+  if (x.kind === 'meeting') { s.meetings ??= []; const lbl = { reunion: 'Reunión', entrevista: 'Entrevista', llamada: 'Llamada' }[x.mkind]; s.meetings.push({ id: uid(), kind: x.mkind, title: x.title, with: x.with, date: x.date, start: x.time || '10:00', minutes: x.mkind === 'llamada' ? 30 : 60 }); return `${lbl}${x.with ? ' con ' + x.with : ''} el ${prettyDate(x.date)}${x.time ? ' a las ' + x.time : ' (pon la hora en Agenda)'}. ${x.mkind === 'entrevista' ? 'Te reservo preparación el día antes.' : 'Al acabar te pregunto si hay algo nuevo.'}`; }
+  if (x.kind === 'delegate') { s.delegated ??= []; s.delegated.push({ id: uid(), who: x.who, what: x.what, due: x.due, done: false }); return `Delegado a ${x.who}. Te recuerdo preguntar el ${prettyDate(x.due)}.`; }
+  if (x.kind === 'gift') { s.gifts ??= []; s.gifts.push({ id: uid(), who: x.who, idea: x.idea, date: x.date || null, bought: false }); return `Idea de regalo para ${x.who} guardada.`; }
   if (x.kind === 'water') { s.nutrition ??= {}; s.nutrition.water ??= {}; s.nutrition.water[date] = (s.nutrition.water[date] || 0) + x.ml; return `Agua: ${(s.nutrition.water[date] / 1000).toFixed(1).replace('.', ',')} litros hoy.`; }
   if (x.kind === 'meal') { s.nutrition ??= {}; s.nutrition.log ??= {}; (s.nutrition.log[date] ??= []).push({ id: uid(), at: Date.now(), meal: x.meal, text: x.text, protein: x.protein, kcal: x.kcal, source: 'texto' }); return `${x.meal} apuntada.`; }
   if (x.kind === 'goal') { (s.goals ??= []).push({ id: uid(), title: x.title, faction: null, unit: '', target: 1, current: 0 }); return `Objetivo añadido: ${x.title}.`; }
@@ -1341,4 +1360,183 @@ export function nightWindow(s, n, ctx = {}) {
   if (n.min >= from) return { from, until: p.nextWake, date: n.date };
   if (p.wake != null && n.min < p.wake) return { from, until: p.wake, date: n.date, morning: true };
   return null;
+}
+
+
+// ═════════════════════════ CONTROL: memoria de excusas, semana que no cabe, borrador del domingo ═════════════════════════
+const baseId = (id) => id.replace(/:\d{4}-\d{2}-\d{2}$/, '').replace(/^(study):.*$/, '$1').replace(/^(task|due|exam|cal|wk|rec|go|back|meet|meetf|dele|gift|fin:rec):.*$/, (m, a) => a === 'rec' ? m : a).replace(/^(prog:[^:]+):.*$/, '$1');
+const REASONS = [
+  ['tiempo', /tiempo|no me dio|tarde|liad|no llegu|apur|retras/i, 'Tienes más plan del que cabe. Quita un bloque por día o acorta duraciones.'],
+  ['cansancio', /cansad|agotad|sueño|dorm|reventad|sin energ/i, 'El cansancio manda: adelanta la hora de dormir y pon lo difícil en tu pico de energía.'],
+  ['social', /fiesta|amig|cena|plan|cumple|famil|salí|sali/i, 'Avisa con «Salgo» antes: el plan se adapta solo y no lo cuentas como fallo.'],
+  ['estudio', /examen|estudi|clase|uni|parcial|entrega/i, 'Cuando hay exámenes, aparca módulos en la revisión del domingo en vez de saltártelos.'],
+  ['salud', /enferm|malo|dolor|lesi|fiebre|resfr/i, 'Estar mal es motivo de sobra. Usa el modo Descanso ese día.'],
+  ['olvido', /olvid|se me pas|no me acord/i, 'Sube los avisos a «Constantes» en Ajustes → Avisos.'],
+  ['ganas', /ganas|pereza|no me apetec|motiv/i, 'Hazlo más pequeño: 5 minutos cuentan. Mejor poco que nada.'],
+];
+export function excusePatterns(s, date, days = 42) {
+  const by = {}; const reasons = {}; const dows = Array.from({ length: 8 }, () => ({ done: 0, total: 0 })); let total = 0;
+  const from = addDays(date, -days);
+  for (let d = from; d < date; d = addDays(d, 1)) {
+    if (!isActive(s, d) || !weekApproved(s, d)) continue;
+    const p = buildDay(s, d, {}); const dw = isoDow(d);
+    for (const b of p.blocks) {
+      if (!b.checkable || b.kind === 'plan') continue;
+      dows[dw].total++; const st = b.status;
+      if (st === 'done') { dows[dw].done++; continue; }
+      if (st !== 'excused' && st !== 'skip' && st !== null) continue;
+      total++; const k = baseId(b.id) + '|' + dw; (by[k] ??= { base: baseId(b.id), title: b.title.replace(/ · .*$/, ''), dow: dw, n: 0, habitId: b.id.startsWith('habit:') ? b.id.slice(6) : null }).n++;
+      const txt = s.log?.[d]?.blocks?.[b.id]?.excuse || ''; if (st === 'excused' && txt) { const r = REASONS.find(([, re]) => re.test(txt)); const key = r ? r[0] : 'otro'; (reasons[key] ??= { key, n: 0, sample: txt, tip: r?.[2] || '' }).n++; }
+    }
+  }
+  for (const e of s.excuses || []) { if (!e.at || e.at.slice(0, 10) < from || !e.text) continue; const r = REASONS.find(([, re]) => re.test(e.text)); const key = r ? r[0] : 'otro'; (reasons[key] ??= { key, n: 0, sample: e.text, tip: r?.[2] || '' }).n++; }
+  const pct = dows.map(x => x.total ? Math.round(x.done / x.total * 100) : null); const valid = pct.filter(x => x != null); const avg = valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : null;
+  let worst = null; for (let i = 1; i <= 7; i++) if (pct[i] != null && dows[i].total >= 4 && (worst == null || pct[i] < pct[worst])) worst = i;
+  const blocks = Object.values(by).filter(x => x.n >= 3).sort((a, b) => b.n - a.n).slice(0, 4);
+  return { total, blocks, reasons: Object.values(reasons).sort((a, b) => b.n - a.n).slice(0, 3), byDow: pct, avg, worst: worst && avg != null && pct[worst] < avg - 12 ? { dow: worst, pct: pct[worst], avg } : null };
+}
+export function weekFit(s, date) { // lo que no cabe en cada día de la semana
+  const mon = mondayOf(date); const out = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i); const p = buildDay(s, d, {}); if (p.unplaced?.length) out.push({ date: d, items: p.unplaced }); }
+  return out;
+}
+// Borrador del domingo: cargas sugeridas y lo que conviene saber antes de aprobar la semana
+export function reviewDraft(s, monday, ctx = {}) {
+  const lines = []; const loads = {}; const prev = addDays(monday, -7);
+  const wp = (mon) => { let d0 = 0, t0 = 0; for (let i = 0; i < 7; i++) { const sc = dayScore(s, addDays(mon, i)); if (sc) { d0 += sc.done; t0 += sc.total; } } return { total: t0, pct: t0 ? Math.round(d0 / t0 * 100) : 0 }; };
+  const comp = wp(prev), comp2 = wp(addDays(prev, -7));
+  if (comp.total) lines.push({ k: 'balance', t: `La semana pasada: ${comp.pct} %${comp2.total ? ` (${comp.pct >= comp2.pct ? '+' : ''}${comp.pct - comp2.pct} frente a la anterior)` : ''}.` });
+  const ex = excusePatterns(s, monday, 28);
+  if (ex.worst) lines.push({ k: 'dia', t: `Los ${['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'][ex.worst.dow]} cumples un ${ex.worst.pct} % (media ${ex.worst.avg} %). Ponlo más ligero o cámbialo de orden.` });
+  for (const b of ex.blocks.slice(0, 2)) lines.push({ k: 'patron', t: `«${b.title}» se cae los ${['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'][b.dow]} (${b.n} veces en 4 semanas).` });
+  if (ex.reasons.find(r => r.tip)) { const r0 = ex.reasons.find(r => r.tip); lines.push({ k: 'excusa', t: `Tu excusa más repetida va de ${r0.key}: ${r0.tip}` }); }
+  if (false) lines.push({ k: 'excusa', t: `Tu excusa más repetida va de ${ex.reasons[0].key}: ${ex.reasons[0].tip}` });
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i); const tasks = (s.tasks || []).filter(t => !t.done && t.date === d);
+    const meets = (s.meetings || []).filter(m => m.date === d && !s.deleted?.[m.id]);
+    if (tasks.some(t => ['examen', 'parcial'].includes(t.type))) { loads[d] = 'lleno'; if (i > 0 && !loads[addDays(d, -1)]) loads[addDays(d, -1)] = 'lleno'; }
+    else if (meets.some(m => m.kind === 'entrevista') || tasks.length >= 2 || meets.length >= 3) loads[d] = 'lleno';
+    for (const t of tasks) lines.push({ k: 'tarea', t: `${prettyDate(d)}: ${t.type} de ${t.subject || t.title}.` });
+    for (const m of meets.filter(m => m.kind === 'entrevista')) lines.push({ k: 'entrevista', t: `${prettyDate(d)}: entrevista ${m.with ? 'con ' + m.with : ''}. Te reservo preparación el día antes.` });
+  }
+  for (const t of s.trips || []) if (!s.deleted?.[t.id] && t.from <= addDays(monday, 6) && t.to >= monday) lines.push({ k: 'viaje', t: `Viaje a ${t.dest} (${prettyDate(t.from, { dow: false })} – ${prettyDate(t.to, { dow: false })}): esos días van en modo viaje.` });
+  const debt = sleepDebt(ctx, addDays(monday, -1)); if (debt && debt.hours >= 4) lines.push({ k: 'sueno', t: `Arrastras ${String(debt.hours).replace('.', ',')} h de deuda de sueño: esta semana prioriza acostarte a tu hora.` });
+  for (const u of levelUps(s, monday).slice(0, 2)) lines.push({ k: 'subir', t: u.t, up: u });
+  return { lines, loads, comp: comp.pct };
+}
+
+// ═════════════════════════ LOGROS DISCRETOS Y SUBIR EL LISTÓN ═════════════════════════
+export const ACHIEVEMENTS = [
+  ['w80', 'Primera semana al 80 %', 'Cumpliste el 80 % de una semana'], ['w100', 'Semana perfecta', 'Todo hecho en una semana'], ['m4', 'Un mes constante', 'Cuatro semanas seguidas al 80 %'],
+  ['d21', '21 días seguidos', '21 días al 80 % o más'], ['noexc', 'Sin excusas', 'Una semana al 80 % sin justificar nada'],
+  ['b1', 'Primer libro del año', ''], ['b6', 'Seis libros', ''], ['b12', 'Doce libros', ''],
+  ['f10', '10 h de enfoque', ''], ['f50', '50 h de enfoque', ''], ['f100', '100 h de enfoque', ''],
+  ['r5', 'Primeros 5 km', 'Una carrera de 5 km o más'], ['r10', 'Primeros 10 km', ''], ['r21', 'Media maratón', ''],
+  ['s7', 'Semana de buen sueño', '7 noches seguidas de 7,5 h o más'], ['fast10', '10 ayunos cumplidos', ''],
+  ['save1k', '1.000 € apartados', 'Suma de tus aportaciones y ahorro'], ['g9', 'Un 9 o más', 'Una nota final de 9 o más'], ['pub4', 'Un mes publicando', 'Cuatro semanas seguidas publicando'],
+];
+export function checkAchievements(s, date, ctx = {}) {
+  s.achievements ??= {}; const A = s.achievements; const got = [];
+  const give = (id) => { if (!A[id]) { A[id] = date; const a = ACHIEVEMENTS.find(x => x[0] === id); if (a) got.push({ id, name: a[1], desc: a[2] }); } };
+  const H = histOf({ ...ctx, s });
+  const weeks = []; for (let i = 1; i <= 6; i++) { const mon = addDays(mondayOf(date), -7 * i); if (!isActive(s, mon)) break; const c = weekCompliance(s, addDays(mon, 7), ctx); if (c.total) weeks.push({ mon, pct: c.pct }); }
+  if (weeks.some(w => w.pct >= 80)) give('w80'); if (weeks.some(w => w.pct >= 100)) give('w100'); if (weeks.length >= 4 && weeks.slice(0, 4).every(w => w.pct >= 80)) give('m4');
+  if (weeks[0] && weeks[0].pct >= 80 && !(s.excuses || []).some(e => e.at >= weeks[0].mon && e.at < addDays(weeks[0].mon, 7))) give('noexc');
+  if (streakDays(s, addDays(date, -1)) >= 21) give('d21');
+  const books = metricValue('booksDone', date, 7, { ...ctx, s }) || 0; if (books >= 1) give('b1'); if (books >= 6) give('b6'); if (books >= 12) give('b12');
+  const fh = (s.focus?.sessions || []).reduce((a, x) => a + x.min, 0) / 60; if (fh >= 10) give('f10'); if (fh >= 50) give('f50'); if (fh >= 100) give('f100');
+  const runs = runHistory(s, date, ctx, 60); const mx = Math.max(0, ...runs.map(r => r.km)); if (mx >= 5) give('r5'); if (mx >= 10) give('r10'); if (mx >= 21) give('r21');
+  let sn = 0, best = 0; for (let i = 30; i >= 1; i--) { const h = H[addDays(date, -i)]?.sleepHours; if (h != null && h >= 7.5) { sn++; best = Math.max(best, sn); } else sn = 0; } if (best >= 7) give('s7');
+  for (const p of programsOf(s)) { if (p.type === 'fast' && fastStats(s, p, date, 120).ok >= 10) give('fast10'); if (p.type === 'write' && writeStreak(s, p, date) >= 4) give('pub4'); }
+  if ((s.finance?.moves || []).filter(m => ['aportacion', 'ahorro'].includes(m.kind)).reduce((a, m) => a + (Number(m.amount) || 0), 0) >= 1000) give('save1k');
+  for (const sb of s.grades?.subjects || []) { const g = subjectGrade(sb); if (g.final != null && g.final >= 9) give('g9'); }
+  return got;
+}
+// Si vas sobrado, propone subir el listón
+export function levelUps(s, date) {
+  const out = [];
+  for (const h of s.habits || []) {
+    if (h.check || s.deleted?.[h.id]) continue; let sch = 0, ok = 0;
+    for (let i = 1; i <= 21; i++) { const d = addDays(date, -i); if (!isActive(s, d) || !weekApproved(s, d)) continue; if (h.days && !h.days.includes(isoDow(d))) continue; sch++; if (s.log?.[d]?.blocks?.[`habit:${h.id}`]?.status === 'done') ok++; }
+    if (sch >= 10 && ok / sch >= 0.9) out.push({ kind: 'habit', id: h.id, t: `«${h.title}»: lo cumples el ${Math.round(ok / sch * 100)} % de las veces. ¿Lo subes a ${(h.minutes || 15) + 5} min?`, apply: { minutes: (h.minutes || 15) + 5 } });
+  }
+  for (const g of s.goals || []) { if (s.deleted?.[g.id] || !g.target) continue; const pr = goalProgress(s, g, date); if (pr?.pace === 'ahead' || (pr?.expected != null && pr.current != null && !pr.down && pr.current > pr.expected * 1.25 && pr.pct < 100)) out.push({ kind: 'goal', id: g.id, t: `«${g.title}»: vas por delante del ritmo. ¿Subimos el objetivo a ${Math.round(g.target * 1.1 * 10) / 10}?`, apply: { target: Math.round(g.target * 1.1 * 10) / 10 } }); }
+  return out;
+}
+export function applyLevelUp(s, u) {
+  if (u.kind === 'habit') { const h = (s.habits || []).find(x => x.id === u.id); if (h) Object.assign(h, u.apply); }
+  if (u.kind === 'goal') { const g = (s.goals || []).find(x => x.id === u.id); if (g) Object.assign(g, u.apply); }
+}
+
+// ═════════════════════════ NOTAS Y EXPEDIENTE ═════════════════════════
+// s.grades.subjects = [{ id, name, credits, target, items: [{ id, name, weight (%), grade (0–10) | null, min }], sims: [{date, grade}] }]
+export function subjectGrade(sb) {
+  const items = (sb.items || []).filter(x => Number(x.weight) > 0); const W = items.reduce((a, x) => a + Number(x.weight), 0) || 100;
+  const graded = items.filter(x => x.grade !== null && x.grade !== '' && x.grade != null);
+  const gW = graded.reduce((a, x) => a + Number(x.weight), 0); const pts = graded.reduce((a, x) => a + Number(x.grade) * Number(x.weight), 0) / W;
+  const rem = (W - gW) / W; const target = Number(sb.target) || 5;
+  const need = rem > 0 ? (target - pts) / rem : null; const failsMin = graded.filter(x => x.min && Number(x.grade) < Number(x.min));
+  return { W, pts: Math.round(pts * 100) / 100, cur: gW ? Math.round(graded.reduce((a, x) => a + Number(x.grade) * Number(x.weight), 0) / gW * 100) / 100 : null, rem: Math.round(rem * 100), need: need == null ? null : Math.round(need * 100) / 100, final: rem === 0 ? Math.round(pts * 100) / 100 : null, failsMin, weightsOk: Math.abs(W - 100) < 0.5, target };
+}
+export function gpa(s) {
+  let a = 0, c = 0, ap = 0, cp = 0;
+  for (const sb of s.grades?.subjects || []) { if (s.deleted?.[sb.id]) continue; const g = subjectGrade(sb); const cr = Number(sb.credits) || 6; if (g.final != null) { a += g.final * cr; c += cr; } if (g.cur != null) { ap += (g.final ?? g.cur) * cr; cp += cr; } }
+  return { final: c ? Math.round(a / c * 100) / 100 : null, current: cp ? Math.round(ap / cp * 100) / 100 : null, credits: c };
+}
+
+// ═════════════════════════ AGENDA: reuniones, delegado, viajes, regalos ═════════════════════════
+// s.meetings = [{ id, kind: 'reunion'|'entrevista'|'llamada', title, with, date, start, minutes, prep, notes, followed }]
+// s.delegated = [{ id, what, who, due, meetingId, done }] · s.trips = [{ id, dest, from, to, routineId, packing: [{id, t, done}] }]
+// s.gifts = [{ id, who, idea, occasion, date, bought }]
+export const tripOn = (s, date) => (s.trips || []).find(t => !s.deleted?.[t.id] && t.from <= date && t.to >= date) || null;
+function agendaDay(s, date, fixed, flexLater) {
+  for (const m of s.meetings || []) {
+    if (s.deleted?.[m.id] || !m.date || !m.start) continue; const st = hm(m.start), en = st + (Number(m.minutes) || 60);
+    const lbl = { entrevista: 'Entrevista', llamada: 'Llamada', reunion: 'Reunión' }[m.kind || 'reunion'];
+    if (m.date === date) {
+      fixed.push({ id: `meet:${m.id}`, kind: 'meeting', start: st, end: en, title: `${lbl}${m.with ? ' · ' + m.with : ''}`, detail: m.title !== m.with ? m.title || '' : '', faction: m.faction || null, checkable: false, meetingId: m.id });
+      if (!m.followed) fixed.push({ id: `meetf:${m.id}`, kind: 'follow', start: en + 5, end: en + 10, title: `¿Algo nuevo de ${m.kind === 'entrevista' ? 'la entrevista' : 'la reunión'}?`, detail: 'Tareas, cosas que delegas, decisiones, próximos pasos', faction: m.faction || null, checkable: true, url: '#/agenda', meetingId: m.id });
+      if (st - 15 > 6 * 60) fixed.push({ id: `meetp:${m.id}`, kind: 'prep', start: st - 15, end: st - 5, title: m.kind === 'entrevista' ? 'Repaso rápido antes de la entrevista' : 'Prepara la reunión', detail: m.prep || 'Objetivo, 3 preguntas y qué necesitas sacar', faction: m.faction || null, checkable: false, meetingId: m.id });
+    }
+    if (m.kind === 'entrevista' && addDays(m.date, -1) === date) flexLater.push([{ id: `meetpp:${m.id}`, kind: 'study', title: `Preparar entrevista${m.with ? ' · ' + m.with : ''}`, detail: m.prep || 'Empresa, tu historia en 2 min, 3 preguntas técnicas y las tuyas', critical: true, meetingId: m.id }, 45, {}]);
+  }
+  for (const x of s.delegated || []) if (!x.done && !s.deleted?.[x.id] && x.due === date) flexLater.push([{ id: `dele:${x.id}`, kind: 'reminder', title: `Preguntar a ${x.who}`, detail: x.what, delegatedId: x.id }, 5, { minStart: 10 * 60 }]);
+  for (const g of s.gifts || []) if (!g.bought && !s.deleted?.[g.id] && g.date && (addDays(g.date, -7) === date || addDays(g.date, -2) === date)) flexLater.push([{ id: `gift:${g.id}:${date}`, kind: 'reminder', title: `Regalo para ${g.who}${g.occasion ? ' · ' + g.occasion : ''}`, detail: `${g.idea ? 'Idea: ' + g.idea + ' · ' : ''}${prettyDate(g.date, { dow: false })}`, giftId: g.id }, 10, {}]);
+  const trip = (s.trips || []).find(t => !s.deleted?.[t.id] && addDays(t.from, -1) === date);
+  if (trip) flexLater.push([{ id: `pack:${trip.id}`, kind: 'reminder', title: `Hacer la maleta · ${trip.dest}`, detail: `${(trip.packing || []).filter(p => !p.done).length} cosas en tu lista`, critical: true, url: '#/agenda', tripId: trip.id }, 30, { late: true }]);
+}
+export const delegatedOpen = (s) => (s.delegated || []).filter(x => !x.done && !s.deleted?.[x.id]).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+
+// ═════════════════════════ FINANZAS: movimientos periódicos ═════════════════════════
+// s.finance.recurring = [{ id, name, kind: 'aportacion'|'ahorro'|'ingreso'|'gasto', amount, every: 'month'|'week', day, dow, positionId }]
+// s.finance.moves = [{ id, date, recId, kind, amount, name }]
+export function recurringDue(s, date) {
+  const dd = Number(date.slice(8)); const last = Number(monthEnd(date).slice(8));
+  return (s.finance?.recurring || []).filter(r => !s.deleted?.[r.id] && (r.every === 'week' ? isoDow(date) === (Number(r.dow) || 1) : (Number(r.day) || 1) === dd || ((Number(r.day) || 1) > last && dd === last)));
+}
+export function financeDone(s, date, recId, prices = {}) {
+  const r = (s.finance?.recurring || []).find(x => x.id === recId); if (!r) return;
+  s.finance.moves ??= []; if (s.finance.moves.some(m => m.recId === recId && m.date === date)) return;
+  s.finance.moves.push({ id: uid(), date, recId, kind: r.kind, amount: Number(r.amount) || 0, name: r.name });
+  if (r.positionId && r.kind === 'aportacion') { const p = (s.finance.positions || []).find(x => x.id === r.positionId); const pr = p && (p.price ?? prices[p.symbol]?.eur); if (p && pr) { p.qty = Math.round(((Number(p.qty) || 0) + Number(r.amount) / pr) * 1e6) / 1e6; p.cost = (Number(p.cost) || 0) + Number(r.amount); p.updatedAt = Date.now(); } }
+  if (r.kind === 'ahorro') s.finance.cushion = (Number(s.finance.cushion) || 0) + Number(r.amount);
+}
+export function moneyMonth(s, date) {
+  const m = date.slice(0, 7); const by = { aportacion: 0, ahorro: 0, ingreso: 0, gasto: 0 };
+  for (const x of s.finance?.moves || []) if (x.date.startsWith(m) && !s.deleted?.[x.id]) by[x.kind] = (by[x.kind] || 0) + (Number(x.amount) || 0);
+  return by;
+}
+
+// ═════════════════════════ CUERPO: peso e IMC ═════════════════════════
+export function bodyStats(s, date, ctx = {}) {
+  const pts = []; for (const x of s.metrics?.weight || []) pts.push({ date: x.date, v: Number(x.value) });
+  const H = whoopOf(ctx)?.history || {}; for (const [d, v] of Object.entries(H)) if (v.weight && !pts.some(p => p.date === d)) pts.push({ date: d, v: v.weight });
+  pts.sort((a, b) => a.date.localeCompare(b.date)); const last = pts.at(-1) || null; const h = Number(s.profile?.heightCm) / 100;
+  const bmi = last && h ? Math.round(last.v / (h * h) * 10) / 10 : null;
+  const recent = pts.filter(p => p.date >= addDays(date, -28)); let slope = null;
+  if (recent.length >= 3) { const x0 = recent[0].date; const X = recent.map(p => diffDays(p.date, x0)), Y = recent.map(p => p.v); const mx = X.reduce((a, b) => a + b, 0) / X.length, my = Y.reduce((a, b) => a + b, 0) / Y.length; const num = X.reduce((a, x, i) => a + (x - mx) * (Y[i] - my), 0), den = X.reduce((a, x) => a + (x - mx) ** 2, 0); slope = den ? num / den * 7 : null; }
+  const goal = Number(s.body?.goalWeight) || null; let eta = null;
+  if (goal && last && slope && Math.sign(goal - last.v) === Math.sign(slope) && Math.abs(slope) > 0.02) eta = addDays(date, Math.round((goal - last.v) / slope * 7));
+  const cat = bmi == null ? null : bmi < 18.5 ? 'bajo' : bmi < 25 ? 'normal' : bmi < 30 ? 'sobrepeso' : 'obesidad';
+  return { pts, last, bmi, cat, slope: slope == null ? null : Math.round(slope * 100) / 100, goal, eta, goalBmi: goal && h ? Math.round(goal / (h * h) * 10) / 10 : null };
 }

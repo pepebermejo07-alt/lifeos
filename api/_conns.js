@@ -194,7 +194,7 @@ export async function syncPrices(user, { force = false } = {}) {
   }
   P._at = Date.now(); W.ext.prices = P;
   const pf = E.portfolio(user.state, P); const t = today(user.state);
-  if (pf.rows.length && !pf.missing) W.history[t] = { ...(W.history[t] || {}), portfolio: Math.round(pf.total) };
+  if (pf.rows.length && !pf.missing) W.history[t] = { ...(W.history[t] || {}), portfolio: Math.round(pf.total), ...(pf.plPct != null ? { portfolioRet: Math.round(pf.plPct * 10) / 10 } : {}) };
   await db.saveWhoop(user.id, W); return W;
 }
 export async function searchSymbols(q, kind) {
