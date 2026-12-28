@@ -7,6 +7,7 @@
 //   ?u=ID&cmd=focus&text=Macro[&min=25] · cmd=stop → temporizador de enfoque
 //   ?u=ID&cmd=page&v=123        → página por la que vas del libro que estás leyendo
 //   ?u=ID&cmd=mood&v=1-5        → cómo te sientes · cmd=usage → tiempo de pantalla de hoy
+//   ?u=ID&cmd=wake              → hora de despertar de mañana (para el atajo que pone la alarma)
 import { db, send, query, ID_RE, usageFor } from './_lib.js';
 import * as E from '../public/engine.js';
 
@@ -37,6 +38,7 @@ export default async function handler(req, res) {
       const d = E.logPage(st, n.date, b.id, pg); await save();
       return say(res, b.status === 'done' ? `¡Terminado ${b.title}! Llevas ${E.readingStats(st, n.date).year} libros este año.` : `Apuntado: ${d} páginas de ${b.title}${b.pages ? `, vas por el ${Math.round(b.cur / b.pages * 100)} %` : ''}.`);
     }
+    if (cmd === 'wake') { const p = E.buildDay(st, n.date, ctx); const w = n.min >= (p.wake ?? 0) + 120 ? p.nextWake : p.wake; return say(res, w != null ? E.fmt(w % 1440) : '08:00'); }
     if (cmd === 'mood') { const m = Math.max(1, Math.min(5, Math.round(Number(v) || 0))); if (!m) return say(res, 'Del 1 al 5, ¿cómo estás?'); E.setMood(st, n.date, m, null, text || null); await save(); return say(res, 'Apuntado. Gracias.'); }
     if (cmd === 'log') {
       const m = E.METRICS[k]; const num = Number(String(v ?? '').replace(',', '.').replace(/[^\d.-]/g, ''));

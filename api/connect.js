@@ -6,12 +6,18 @@
 //   POST /api/connect/<app>/remove {u}  · GET /api/connect/<app>/sync?u=ID
 //   GET  /api/connect/bank/banks?country=ES → lista de bancos
 import { db, send, redirect, query, body, ID_RE, whoopAuthUrl, whoopExchange, whoopSync } from './_lib.js';
-import { PROVIDERS, syncConns, saveConn, removeConn, saveOAuth } from './_conns.js';
+import { PROVIDERS, syncConns, saveConn, removeConn, saveOAuth, syncPrices, searchSymbols } from './_conns.js';
 
 export default async function handler(req, res) {
   const q = query(req); const p = q.p || 'whoop'; const a = q.a || q.action;
   try {
     if (p === 'whoop') return whoop(req, res, q, a);
+    if (p === 'prices') {
+      if (a === 'search') return send(res, 200, { results: await searchSymbols(String(q.q || '').slice(0, 40), q.kind) });
+      if (!ID_RE.test(q.u || '')) return send(res, 400, { error: 'ID no válido' });
+      const user = await db.getUser(q.u); if (!user) return send(res, 404, { error: 'Sin datos' });
+      const W = await syncPrices(user, { force: true }); return send(res, 200, { prices: W?.ext?.prices || {}, history: W?.history || {} });
+    }
     const P = PROVIDERS[p]; if (!P) return send(res, 404, { error: 'App desconocida' });
     if (a === 'login') {
       if (!ID_RE.test(q.u || '')) return send(res, 400, 'ID no válido', 'text/plain; charset=utf-8');

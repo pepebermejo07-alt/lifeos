@@ -126,6 +126,21 @@ Con una app conectada, al crear un objetivo salen ideas con seguimiento automát
 
 Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectura y Enfoque, o 2027 → Biblioteca).
 
+## 7b2. Programas, cartera y entreno
+
+- **2027 → Programas**: planes que añades tú y que meten bloques en tu día:
+  - Plan de carrera: lee tus carreras de Whoop y ajusta el volumen cada semana; con la recuperación en rojo o en semana de exámenes lo suaviza.
+  - Reto de lectura: un libro con fecha o uno al mes, repartido en páginas o capítulos.
+  - Publicar cada semana: reparte las sesiones antes del día de publicar.
+  - Ayuno: sin cena o ventana de comidas; puedes apuntar si te lo saltas.
+  - Repaso espaciado: cada tema vuelve a 1, 3, 7, 16 y 35 días.
+  - Personas: te recuerda a quién llamar o escribir cada X días.
+- **2027 → Cartera**: tus posiciones con precios que se actualizan cada hora (Yahoo Finance y CoinGecko, sin claves). Si un valor no tiene precio, ponlo a mano. Solo datos, no es consejo de inversión.
+- **Salud → Entreno**: músculos trabajados en la semana, sugerencias de progresión, banco de ejercicios (puedes importar una base) y plan B si no puedes ir al gym.
+- **Salud → Nutrición**: guarda dietas con nombre y cambia entre ellas.
+- **Modo dormir** (Ajustes → Bloqueo): bloquea las redes antes de acostarte. En Atajos hay una receta para que la alarma se ponga sola con tu hora de mañana.
+- **Ajustes → Apariencia → Foto de fondo**: tu foto detrás de todo, con tarjetas de cristal.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

@@ -182,7 +182,9 @@ export async function whoopSync(user) {
   const r0 = (rec.records || [])[0];
   if (r0?.score) whoop.recovery = { date: whoop.sleep?.date || loc(r0.created_at).date, score: Math.round(r0.score.recovery_score), hrv: Math.round(r0.score.hrv_rmssd_milli), rhr: Math.round(r0.score.resting_heart_rate) };
   const c0 = (cy.records || [])[0]; if (c0?.score) whoop.strain = c0.score.strain;
-  whoop.workouts = (wo.records || []).map(w => ({ id: w.id, date: loc(w.start).date, startMin: loc(w.start).min, sport: w.sport_name || String(w.sport_id ?? ''), strain: w.score?.strain })).filter(w => w.date >= E.addDays(loc(new Date().toISOString()).date, -7));
+  const fresh = (wo.records || []).map(w => ({ id: w.id, date: loc(w.start).date, startMin: loc(w.start).min, sport: w.sport_name || String(w.sport_id ?? ''), strain: w.score?.strain, km: w.score?.distance_meter ? Math.round(w.score.distance_meter / 100) / 10 : null, min: w.end ? Math.round((new Date(w.end) - new Date(w.start)) / 60000) : null }));
+  const keep = new Map([...(user.whoop?.workouts || []), ...fresh].map(w => [w.id || w.date + '-' + w.startMin, w])); // 35 días para el plan de carrera
+  whoop.workouts = [...keep.values()].filter(w => w.date >= E.addDays(loc(new Date().toISOString()).date, -35)).sort((a, b) => a.date.localeCompare(b.date));
   await db.saveWhoop(user.id, whoop, t);
   return whoop;
 }

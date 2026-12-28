@@ -9,7 +9,7 @@ export default async function handler(req, res) {
     if (!hasDB) return send(res, 500, { error: 'Falta Supabase' });
     if (req.method === 'POST') {
       const { u, data, kind = 'meal' } = await body(req);
-      if (!ID_RE.test(u || '') || !data || !['meal', 'diet'].includes(kind)) return send(res, 400, { error: 'Datos no válidos' });
+      if (!ID_RE.test(u || '') || !data || !['meal', 'diet', 'bg'].includes(kind)) return send(res, 400, { error: 'Datos no válidos' });
       const buf = Buffer.from(data, 'base64'); if (buf.length > 4_500_000) return send(res, 413, { error: 'Foto demasiado grande' });
       const path = `${u}/${kind}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
       let r = await storage(`object/${BUCKET}/${path}`, { method: 'POST', raw: buf, type: 'image/jpeg' });

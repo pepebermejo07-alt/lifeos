@@ -121,7 +121,7 @@ export const WHOOP_METRICS = {
   papers: { name: 'Papers guardados', unit: '/sem', dir: 'up', week: true, src: 'zotero' }, commits: { name: 'Commits', unit: '/sem', dir: 'up', week: true, src: 'github' },
   runKmW: { name: 'Km corriendo', unit: 'km/sem', dir: 'up', week: true, src: 'strava' }, rideKm: { name: 'Km en bici', unit: 'km/sem', dir: 'up', week: true, src: 'strava' },
   spend: { name: 'Gasto', unit: '€/sem', dir: 'down', week: true, src: 'bank' }, income: { name: 'Ingresos', unit: '€/mes', dir: 'up', month: true, src: 'bank' }, balance: { name: 'Saldo en cuenta', unit: '€', dir: 'up', last: true, src: 'bank' },
-  portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'trading212' },
+  portfolio: { name: 'Valor de la cartera', unit: '€', dir: 'up', last: true, src: 'lifeos' },
   mindful: { name: 'Mindfulness', unit: 'min/sem', dir: 'up', week: true, src: 'atajos' }, spendCard: { name: 'Gasto con Apple Pay', unit: '€/sem', dir: 'down', week: true, src: 'atajos' },
 };
 export const METRICS = WHOOP_METRICS;
@@ -353,9 +353,18 @@ export function buildDay(s, date, ctx = {}) {
   // comidas de la dieta antes de despertar: se mueven a después
   for (const f of fixed) if (f.kind === 'meal' && f.start < wake + 20) { const dur = f.end - f.start; f.start = wake + 25; f.end = f.start + dur; }
 
+  // ayuno: quita las comidas que caen fuera y deja un bloque para marcar si lo cumpliste
+  const fastP = fastToday(s, date); let fastBlock = null;
+  if (fastP) {
+    const c = fastP.config || {}; const win = c.kind === 'window'; const fFrom = hm(c.from || '12:00'), fTo = hm(c.to || '20:00');
+    const out = (f) => f.kind === 'meal' && (win ? (f.start < fFrom || f.start >= fTo) : (/cena/i.test(f.title) || f.start >= 19 * 60 + 30));
+    for (let i = fixed.length - 1; i >= 0; i--) if (out(fixed[i])) fixed.splice(i, 1);
+    const at = win ? fTo : dinnerAt; fastBlock = { id: `prog:${fastP.id}:${date}`, kind: 'fast', start: at, end: at + 5, title: win ? `Ventana de comidas · cierra a las ${fmt(fTo)}` : 'Sin cena · ayuno', detail: win ? `Comes de ${fmt(fFrom)} a ${fmt(fTo)}` : 'Márcalo antes de dormir', faction: fastP.faction || mf(s, 'nutrition'), critical: !!fastP.critical, programId: fastP.id };
+  }
   // domingo: planificar la semana siguiente
   if (dow === 7) fixed.push(planningBlock(s, date, planningAt(s)));
   for (const f of fixed) push(f);
+  if (fastBlock) push(fastBlock);
 
   // 3) huecos
   const eveningEnd = info.party ? hm('20:00') : bed - 30;
@@ -383,15 +392,18 @@ export function buildDay(s, date, ctx = {}) {
   for (const t of s.tasks || []) if (!t.done && t.date === date && ['entrega', 'tarea', 'trabajo'].includes(t.type))
     flex({ id: `due:${t.id}`, kind: 'reminder', title: `Entrega hoy · ${t.subject || t.title}`, detail: t.title, faction: mf(s, 'study'), critical: true, taskId: t.id }, 5);
 
+  const env = { red, yellow: !!recovery && !red && !green, green, exam, light, wake, taken: (a, b) => blocks.some(x => x.start < b && x.end > a) };
   // entreno
-  const Tm = mod(s, 'training');
+  const Tm = mod(s, 'training'); const runP = !parked('training') ? programsOf(s, date).find(p => p.type === 'run') : null;
   if (Tm && !parked('training')) {
     const plan = trainingFor(s, dow); const ws = weekStats(s, date);
     const gymDur = (T.gymMin || 75) + (T.gymTravel || 20);
     let w = null;
-    if (plan?.startsWith('r:')) { const r = routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: gymDur, routineId: r?.id }; }
+    const pb = s.planB?.[date];
+    if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: pb ? (pb.min || r?.min || 40) : gymDur, routineId: r?.id }; }
     else if (plan === 'run') { const km = T.runKm || 3; w = { id: 'run', kind: 'run', title: `Correr ${String(km).replace('.', ',')} km`, detail: 'Ritmo cómodo', critical: true, dur: Math.round(10 + km * 7.5) }; }
     else if ((ws.gymPlan - ws.gym > 0 || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
+    if (runP && w?.kind === 'run') w = null; // el plan de carrera manda en los días de correr
     if (w) {
       if (exam) w = { id: w.id, kind: 'workout', title: LIGHT.walk, detail: 'Semana de examen: despeja la cabeza sin cansarte', critical: false, dur: 30 };
       else if (mode === 'postfiesta' && !green) w = { id: w.id, kind: 'workout', title: LIGHT.mobility, detail: '', critical: false, dur: 25 };
@@ -402,7 +414,9 @@ export function buildDay(s, date, ctx = {}) {
       flex(item, item.dur, { maxEnd: 13 * 60 + 30 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
     }
   }
+  if (runP) { const rs = runSessionToday(s, runP, date, env, ctx); if (rs) { flex(rs.item, rs.dur, { maxEnd: 13 * 60 + 30 }) || flex(rs.item, rs.dur, { maxEnd: 22 * 60 + 30 }); notes.push(...rs.notes); } }
   if (!meals.length && mod(s, 'nutrition') === null) { /* sin desayuno explícito */ }
+  else if (fastP?.config?.kind === 'window' && hm(fastP.config.from || '12:00') >= 12 * 60) { /* ventana de ayuno: sin desayuno */ }
   else if (!meals.length) flex({ id: 'breakfast', kind: 'meal', title: 'Desayuno', faction: mf(s, 'nutrition'), checkable: false }, 20, { maxEnd: 12 * 60 });
 
   // hábitos
@@ -432,6 +446,9 @@ export function buildDay(s, date, ctx = {}) {
   }
   const apt = mod(s, 'aptitude') && !parked('aptitude') && !light && !exam ? currentAptitude(s, date) : null;
   if (apt) { const wk = Math.min(apt.steps.length || 1, Math.ceil(Number(date.slice(8)) / 7.75)); flex({ id: 'aptitud', kind: 'aptitud', title: apt.title, detail: apt.steps[wk - 1] ? `Semana ${wk}: ${apt.steps[wk - 1]}` : '', faction: mf(s, 'aptitude') }, apt.minutes || 15); }
+
+  // programas que has añadido tú (lectura, publicar, repaso, personas)
+  programsDay(s, date, ctx, env, flex, push, notes);
 
   // cardio para el objetivo de esfuerzo
   if (ad.cardio && mod(s, 'training') && !parked('training') && !light && !exam && !blocks.some(b => ['gym', 'run', 'workout'].includes(b.kind) && b.id !== 'goal:walk'))
@@ -520,6 +537,9 @@ export function lockStatus(s, now, ctx = {}) {
   const mins = ctx.usage?.minutes ?? 0;
   if (L.usageLimit && mins > L.usageLimit && !excused(s, `usage:${date}`, nowISO))
     reasons.push({ key: `usage:${date}`, title: `${mins} min de pantalla hoy (límite ${L.usageLimit})`, excusable: true, temp: true });
+  // modo dormir: X minutos antes de acostarte y hasta que te levantas, las apps vigiladas se bloquean
+  const nw = nightWindow(s, now, ctx);
+  if (nw && ctx.app && !excused(s, `night:${nw.date}`, nowISO)) reasons.push({ key: `night:${nw.date}`, title: `Modo dormir hasta las ${fmt(nw.until % 1440)}`, excusable: true, temp: true, night: true });
   // temporizador de enfoque en marcha: las apps vigiladas se bloquean hasta que lo pares
   const fa = s.focus?.active;
   if (fa && ctx.app && L.focusTimerLock !== false && !excused(s, `focusrun:${fa.start}`, nowISO))
@@ -968,7 +988,7 @@ export function applyExcuse(s, n, text, reasons) {
   s.excuses ??= []; let list = (reasons || []).filter(r => r.excusable);
   if (!list.length) { const p = buildDay(s, n.date, {}); const miss = p.blocks.filter(b => b.critical && b.checkable && b.end <= n.min && !isDoneLike(b.status) && b.kind !== 'plan').sort((a, b) => b.end - a.end)[0]; if (miss) list = [{ key: `block:${n.date}:${miss.id}`, blockId: miss.id, title: miss.title }]; }
   if (!list.length) return 'No hay nada que justificar ahora mismo.';
-  for (const r of list) { s.excuses.push({ key: r.key, text, at, until: r.temp ? until : null, via: 'voz' }); if (r.blockId && !r.focus) setBlock(s, n.date, r.blockId, 'excused', { excuse: text }); }
+  for (const r of list) { s.excuses.push({ key: r.key, text, at, until: r.night ? isoOf(n.date, n.min + 15) : r.temp ? until : null, via: 'voz' }); if (r.blockId && !r.focus) setBlock(s, n.date, r.blockId, 'excused', { excuse: text }); }
   return `Justificado: ${list.map(r => r.title).join(', ')}. ${list.some(r => r.temp) ? `Desbloqueado ${L.excuseMinutes || 90} minutos.` : 'Desbloqueado.'} Lo verás en el balance del domingo.`;
 }
 
@@ -1113,4 +1133,212 @@ export function insights(s, date, ctx = {}) {
     if (yes.length >= 3 && no.length >= 3) list.push({ name, diff: Math.round((avg(yes) - avg(no)) * 10) / 10, yes: Math.round(avg(yes) * 10) / 10, no: Math.round(avg(no) * 10) / 10 });
   }
   return { need: 0, days: days.length, avg: Math.round(avg(days.map(d => H[d].mood)) * 10) / 10, list: list.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)) };
+}
+
+
+// ═════════════════════════ PROGRAMAS ═════════════════════════
+// Planes que añades tú (nada viene puesto). Cada uno mete bloques en tu día y se adapta a lo que haces.
+// s.programs = [{ id, type, title, active, start, faction, critical, config, items }]
+export const PROGRAM_TYPES = {
+  run: { name: 'Plan de carrera', icon: '🏃', what: 'Elige objetivo y días; ajusta cada semana a tus carreras y a tu recuperación de Whoop.' },
+  read: { name: 'Reto de lectura', icon: '📖', what: 'Un libro con fecha (o uno al mes): te reparte páginas o capítulos por día.' },
+  write: { name: 'Publicar cada semana', icon: '✍️', what: 'Un artículo, post o vídeo cada semana: reparte las sesiones antes del día de publicar.' },
+  fast: { name: 'Ayuno', icon: '🌙', what: 'Sin cena o ventana de comidas: quita esas comidas del plan y apunta si te lo saltas.' },
+  srs: { name: 'Repaso espaciado', icon: '🔁', what: 'Añade temas al estudiarlos y te los repasa a 1, 3, 7, 16 y 35 días.' },
+  people: { name: 'Personas', icon: '💬', what: 'Gente con la que quieres hablar cada X días: te lo recuerda al que más toca.' },
+};
+export const programsOf = (s, date) => (s.programs || []).filter(p => p.active !== false && !s.deleted?.[p.id] && (!p.start || !date || date >= p.start) && (!p.end || !date || date <= p.end));
+const pStatus = (s, d, id) => s.log?.[d]?.blocks?.[id]?.status || null;
+let _today = null; export const setToday = (d) => { _today = d; }; // el cliente fija «hoy» (también con la fecha simulada)
+const realToday = (s) => _today || logicalNow(localNow(s?.profile?.tz || 'Europe/Madrid')).date;
+
+// ───── correr ─────
+export const RUN_GOALS = {
+  '30min': { name: 'Correr 30 min seguidos', c25k: true, weeks: 9 },
+  '5k': { name: '5 km', peak: 22, long: 8, weeks: 8 },
+  '10k': { name: '10 km', peak: 32, long: 13, weeks: 10 },
+  '21k': { name: 'Media maratón', peak: 45, long: 19, weeks: 14 },
+  km: { name: 'Km por semana', weeks: 8 },
+};
+const C25K = ['8 × (1 min corriendo + 1:30 andando)', '6 × (2 min + 2 min andando)', '5 × (3 min + 1:30 andando)', '4 × (5 min + 2 min andando)', '3 × (8 min + 2 min andando)', '2 × (12 min + 2 min andando)', '20 min seguidos', '25 min seguidos', '30 min seguidos'];
+export function runHistory(s, date, ctx = {}, days = 35) {
+  const from = addDays(date, -days); const by = {};
+  for (const w of whoopOf(ctx)?.workouts || []) if (RUN_RE.test(w.sport || '') && w.date >= from && w.date <= date) { const x = (by[w.date] ??= { date: w.date, km: 0, min: 0, n: 0 }); x.km += w.km || 0; x.min += w.min || 0; x.n++; }
+  for (const w of whoopOf(ctx)?.ext?.strava?.workouts || []) if (/Run/.test(w.sport || '') && w.date >= from && w.date <= date && !by[w.date]?.n) { const x = (by[w.date] ??= { date: w.date, km: 0, min: 0, n: 0 }); x.km += w.km || 0; x.n++; }
+  for (const [d, L] of Object.entries(s.log || {})) if (d >= from && d <= date) for (const [id, v] of Object.entries(L.blocks || {})) if (id.startsWith('prog:') && v.status === 'done' && v.km && !by[d]?.n) { const x = (by[d] ??= { date: d, km: 0, min: 0, n: 0 }); x.km += v.km; x.n++; }
+  return Object.values(by).sort((a, b) => a.date.localeCompare(b.date));
+}
+export function suggestRunDays(s, n = 3, date) {
+  const t = activeTerm(s, date || today0(s)); const load = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const b of t?.blocks || []) load[b.dow] += (hm(b.end) - hm(b.start)) / 60;
+  for (const r of s.recurring || []) for (const d of r.days || []) load[d] += 1;
+  for (const [d, v] of Object.entries(s.training?.days || {})) if (v?.startsWith('r:')) load[Number(d)] += 1.5;
+  const long = load[6] <= load[7] ? 6 : 7; const out = [long];
+  const cand = [1, 2, 3, 4, 5, 6, 7].filter(d => d !== long).sort((a, b) => load[a] - load[b]);
+  for (const d of cand) { if (out.length >= n) break; if (out.some(x => Math.abs(x - d) === 1 || Math.abs(x - d) === 6)) continue; out.push(d); }
+  for (const d of cand) { if (out.length >= n) break; if (!out.includes(d)) out.push(d); }
+  return out.sort((a, b) => a - b);
+}
+const today0 = (s) => s?.settings?.startDate || '2027-01-04';
+function runStage(s, p, date) { // nivel de la progresión «empezar a correr»: sube si la semana anterior cumpliste
+  let st = 1; const days = p.config?.days || [];
+  for (let wk = mondayOf(p.start || date); wk < mondayOf(date); wk = addDays(wk, 7)) {
+    let done = 0; for (let d = wk; d < addDays(wk, 7); d = addDays(d, 1)) if (pStatus(s, d, `prog:${p.id}:${d}`) === 'done') done++;
+    if (done >= Math.min(2, days.length || 2)) st = Math.min(C25K.length, st + 1); else if (done === 0) st = Math.max(1, st - 1);
+  }
+  return st;
+}
+export function runWeek(s, p, date, ctx = {}) {
+  const c = p.config || {}; const G = RUN_GOALS[c.goal] || RUN_GOALS['5k']; const days = (c.days?.length ? c.days : suggestRunDays(s, 3, date)).slice().sort((a, b) => a - b);
+  const mon = mondayOf(date); const wk = Math.floor(diffDays(mon, mondayOf(p.start || date)) / 7) + 1;
+  const total = c.target ? Math.max(wk, Math.ceil(diffDays(mondayOf(c.target), mondayOf(p.start || date)) / 7) + 1) : G.weeks;
+  const hist = runHistory(s, addDays(mon, -1), ctx, 28); const last7 = hist.filter(x => x.date >= addDays(mon, -7)).reduce((a, x) => a + x.km, 0);
+  const chronic = hist.reduce((a, x) => a + x.km, 0) / 4; const acute = runHistory(s, date, ctx, 7).reduce((a, x) => a + x.km, 0);
+  const acwr = chronic > 5 ? Math.round(acute / chronic * 100) / 100 : null;
+  const longDay = days.includes(c.longDay) ? c.longDay : days.includes(6) ? 6 : days.includes(7) ? 7 : days.at(-1);
+  if (G.c25k) {
+    const st = runStage(s, p, date);
+    return { wk, total, stage: st, last7: Math.round(last7 * 10) / 10, acwr, days, sessions: days.map(d => ({ dow: d, type: 'c25k', min: 35, title: st >= 7 ? `Correr ${C25K[st - 1]}` : 'Correr y andar', detail: `5 min andando · ${C25K[st - 1]} · 5 min andando`, stage: st })) };
+  }
+  const start = Math.max(c.baseKm || 0, last7, chronic, c.level === 'nuevo' ? 6 : 10);
+  const peak = G.peak || c.km || 15; const toRace = c.target ? diffDays(c.target, mon) : 999;
+  let target = wk >= total - 2 ? peak : start + (peak - start) * Math.min(1, (wk - 1) / Math.max(1, total - 3));
+  if (last7 > 0) target = Math.min(target, Math.max(last7 * 1.12, last7 + 3)); // nunca más de un ~10 % sobre lo que has corrido
+  else target = Math.min(target, start * Math.pow(1.1, wk - 1));
+  if (wk % 4 === 0 && toRace > 14) target *= 0.8; // semana de descarga
+  if (toRace >= 0 && toRace < 7) target *= 0.55; else if (toRace >= 7 && toRace < 14) target *= 0.8; // afinar antes de la carrera
+  target = Math.round(target * 2) / 2;
+  const n = days.length; const longKm = Math.min(G.long || 99, Math.round(target * (n >= 3 ? 0.36 : 0.5) * 2) / 2);
+  const qualityDay = n >= 3 ? days.filter(d => d !== longDay).sort((a, b) => Math.abs(b - longDay) - Math.abs(a - longDay))[0] : null;
+  const qKm = qualityDay ? Math.round(target * 0.22 * 2) / 2 : 0; const rest = days.filter(d => d !== longDay && d !== qualityDay);
+  const easyKm = rest.length ? Math.max(2, Math.round((target - longKm - qKm) / rest.length * 2) / 2) : 0;
+  const race = c.target && days.includes(isoDow(c.target)) && c.target >= mon && c.target < addDays(mon, 7) ? isoDow(c.target) : null;
+  const sessions = days.map(d => {
+    if (d === race) return { dow: d, type: 'race', km: G.peak ? Number(c.goal.replace(/\D/g, '')) || 5 : longKm, title: `Carrera · ${G.name}`, detail: 'Hoy toca. Sal suave el primer km.' };
+    if (d === longDay) return { dow: d, type: 'long', km: longKm, title: `Tirada larga · ${fmtKm(longKm)}`, detail: 'Zona 2: tienes que poder hablar' };
+    if (d === qualityDay) return wk % 2 ? { dow: d, type: 'intervals', km: qKm, title: `Series · ${fmtKm(qKm)}`, detail: `Calienta 10 min · ${Math.max(4, Math.round(qKm * 1.5))} × 400 m rápido / 200 m suave · enfría` } : { dow: d, type: 'tempo', km: qKm, title: `Tempo · ${fmtKm(qKm)}`, detail: 'Calienta 10 min · 15–20 min a ritmo cómodo-fuerte · enfría' };
+    return { dow: d, type: 'easy', km: easyKm, title: `Rodaje suave · ${fmtKm(easyKm)}`, detail: 'Zona 2, ritmo de conversación' };
+  });
+  return { wk, total, target, last7: Math.round(last7 * 10) / 10, chronic: Math.round(chronic * 10) / 10, acwr, days, sessions };
+}
+const fmtKm = (k) => `${String(k).replace('.', ',')} km`;
+function runSessionToday(s, p, date, env, ctx) {
+  const W = runWeek(s, p, date, ctx); let x = W.sessions.find(z => z.dow === isoDow(date));
+  const id = `prog:${p.id}:${date}`; const notes = [];
+  if (!x) { // recuperar una sesión perdida ayer si hoy no hay otra
+    const y = addDays(date, -1); const sy = W.sessions.find(z => z.dow === isoDow(y)); const tomorrow = W.sessions.find(z => z.dow === isoDow(addDays(date, 1)));
+    if (date === realToday(s) && sy && !isDoneLike(pStatus(s, y, `prog:${p.id}:${y}`)) && y >= (p.start || y) && !tomorrow && !env.light && !env.exam && !env.red && sy.type !== 'race') x = { ...sy, type: 'easy', km: sy.km ? Math.max(2, Math.round(sy.km * 0.8)) : undefined, title: `Recuperar · ${sy.title}`, detail: 'Ayer no salió: versión algo más corta', optional: true };
+    else return null;
+  }
+  x = { ...x };
+  if (env.red && x.type !== 'race') { x.title = 'Rodaje muy suave · 20 min'; x.detail = 'Recuperación en rojo: suave o descansa'; x.km = null; x.min = 25; notes.push('Carrera de hoy en versión suave por la recuperación.'); }
+  else if (env.yellow && ['intervals', 'tempo'].includes(x.type)) { x.title = `Rodaje suave · ${fmtKm(x.km)}`; x.detail = 'Recuperación media: hoy sin intensidad'; x.type = 'easy'; }
+  if (W.acwr && W.acwr > 1.5 && x.km) { x.km = Math.round(x.km * 0.8 * 2) / 2; x.title = x.title.replace(/[\d,]+ km/, fmtKm(x.km)); notes.push('Llevas más carga de la habitual: carrera de hoy un 20 % más corta.'); }
+  if (env.exam && x.type !== 'race') { x.title = 'Rodaje suave · 20 min'; x.detail = 'Semana de examen: despejar sin cansarte'; x.km = null; x.min = 25; }
+  const dur = x.min || Math.round(10 + (x.km || 3) * 7);
+  return { item: { id, kind: 'run', title: x.title, detail: `${x.detail}${W.stage ? '' : ` · semana ${W.wk}/${W.total}`}`, faction: p.faction || mf(s, 'training'), critical: !!p.critical && !x.optional, programId: p.id, km: x.km || null }, dur, notes };
+}
+
+// ───── lectura ─────
+function monthEnd(date) { const [y, m] = date.split('-').map(Number); return isoOf2(new Date(Date.UTC(y, m, 0))); }
+const isoOf2 = (d) => d.toISOString().slice(0, 10);
+export function readTarget(s, p, date) {
+  const c = p.config || {}; const books = s.reading?.books || [];
+  let bookId = c.cadence === 'month' ? c.books?.[date.slice(0, 7)] : c.bookId;
+  let b = books.find(x => x.id === bookId && !s.deleted?.[x.id]);
+  if (!b && c.cadence === 'month') b = books.find(x => x.status === 'reading' && !s.deleted?.[x.id]) || books.find(x => x.status === 'queue' && !s.deleted?.[x.id]);
+  if (!b) return { need: 'book' };
+  const deadline = c.cadence === 'month' ? monthEnd(date) : (c.deadline || monthEnd(date));
+  const days = c.days?.length ? c.days : [1, 2, 3, 4, 5, 6, 7];
+  let left = 0; for (let d = date; d <= deadline; d = addDays(d, 1)) if (days.includes(isoDow(d))) left++;
+  const todayLog = s.reading?.log?.[date] || 0; const startCur = Math.max(0, (b.cur || 0) - (b.lastLog === date ? (b.todayPages || 0) : 0));
+  if (c.unit === 'chapters' && b.chapters) {
+    const cur = b.curCh || 0; const per = Math.max(1, Math.ceil((b.chapters - cur) / Math.max(1, left)));
+    return { book: b, left, deadline, unit: 'chapters', from: cur + 1, to: Math.min(b.chapters, cur + per), per, min: per * (c.minPerCh || 20), done: cur >= b.chapters };
+  }
+  if (!b.pages) return { book: b, left, deadline, unit: 'pages', per: c.perDay || 20, from: (b.cur || 0) + 1, to: (b.cur || 0) + (c.perDay || 20), min: 25, done: b.status === 'done' };
+  const per = Math.max(1, Math.ceil((b.pages - startCur) / Math.max(1, left)));
+  return { book: b, left, deadline, unit: 'pages', from: startCur + 1, to: Math.min(b.pages, startCur + per), per, min: Math.max(10, Math.round(per * (c.minPerPage || 1.5))), done: b.status === 'done' || b.cur >= b.pages, todayLog };
+}
+// ───── publicar cada semana ─────
+function writePlan(s, p, date) {
+  const c = p.config || {}; const pubDow = c.publishDow || 5; const steps = c.steps?.length ? c.steps : [{ t: 'Idea y esquema', m: 30 }, { t: 'Borrador', m: 60 }, { t: 'Edición', m: 40 }];
+  const mon = mondayOf(date); let pub = addDays(mon, pubDow - 1); if (pub < date && isDoneLike(pStatus(s, pub, `prog:${p.id}:${weekKey(pub)}:pub`))) pub = addDays(pub, 7);
+  const wk = weekKey(pub); const list = steps.map((st, i) => ({ ...st, i, date: addDays(pub, -(steps.length - i)), id: `prog:${p.id}:${wk}:${i}` }));
+  return { pub, wk, list, pubId: `prog:${p.id}:${wk}:pub` };
+}
+export function writeStreak(s, p, date) { let n = 0; let wk = mondayOf(date); for (let i = 0; i < 104; i++) { const pubD = addDays(wk, (p.config?.publishDow || 5) - 1); if (pubD > date) { wk = addDays(wk, -7); continue; } if (isDoneLike(pStatus(s, pubD, `prog:${p.id}:${weekKey(pubD)}:pub`))) n++; else if (pubD < date) break; wk = addDays(wk, -7); } return n; }
+// ───── ayuno ─────
+export function fastToday(s, date) { return programsOf(s, date).find(p => p.type === 'fast' && (!p.config?.days?.length || p.config.days.includes(isoDow(date)))) || null; }
+export function fastStats(s, p, date, days = 30) { let ok = 0, skip = 0; for (let i = 1; i <= days; i++) { const d = addDays(date, -i); const st = pStatus(s, d, `prog:${p.id}:${d}`); if (st === 'done') ok++; else if (st === 'skip') skip++; } return { ok, skip }; }
+// ───── repaso espaciado ─────
+export const SRS_STEPS = [1, 3, 7, 16, 35];
+export function srsDue(p, date) { return (p.items || []).filter(it => !it.doneAll && addDays(it.last || it.added, SRS_STEPS[Math.min(it.step || 0, SRS_STEPS.length - 1)]) <= date).sort((a, b) => (a.last || a.added).localeCompare(b.last || b.added)); }
+export function srsAdd(p, title, date) { p.items ??= []; p.items.push({ id: uid(), title: String(title).slice(0, 80), added: date, last: date, step: 0 }); }
+// ───── personas ─────
+export function peopleDue(p, date) { return (p.items || []).filter(x => !x.last || diffDays(date, x.last) >= (x.every || 7)).sort((a, b) => diffDays(date, b.last || '2000-01-01') / (b.every || 7) - diffDays(date, a.last || '2000-01-01') / (a.every || 7)); }
+
+// Bloques de los programas para un día (los llama buildDay)
+function programsDay(s, date, ctx, env, flex, push, notes) {
+  for (const p of programsOf(s, date)) {
+    try {
+      if (p.type === 'read') {
+        const r = readTarget(s, p, date); const days = p.config?.days?.length ? p.config.days : [1, 2, 3, 4, 5, 6, 7]; if (!days.includes(isoDow(date))) continue;
+        if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Añádelo en Lectura', faction: p.faction, programId: p.id, url: '#/lectura' }, 5); continue; }
+        if (r.done) continue;
+        const it = { id: `prog:${p.id}:${date}`, kind: 'read', title: `Leer · ${r.book.title}`, detail: r.unit === 'chapters' ? `Capítulo${r.to > r.from ? 's' : ''} ${r.from}${r.to > r.from ? '–' + r.to : ''} · quedan ${r.left} días` : `Pág. ${r.from}–${r.to} · ${r.per} páginas · hasta el ${prettyDate(r.deadline, { dow: false })}`, faction: p.faction, critical: !!p.critical, programId: p.id, readTo: r.to, readUnit: r.unit, bookId: r.book.id };
+        flex(it, r.min, p.config?.when === 'night' ? { late: true } : p.config?.when === 'morning' ? { maxEnd: 13 * 60 } : {});
+      } else if (p.type === 'write') {
+        const W = writePlan(s, p, date);
+        for (const st of W.list) {
+          const late = date === realToday(s) && st.date < date && date <= W.pub && !isDoneLike(pStatus(s, st.date, st.id)) && !isDoneLike(pStatus(s, date, st.id));
+          if (st.date !== date && !late) continue;
+          if (env.exam && !late && !p.critical) continue;
+          const it = { id: st.id, kind: 'project', title: `${st.t} · ${p.title}`, detail: `${late ? 'Pendiente de antes · ' : ''}publicas el ${prettyDate(W.pub)}`, faction: p.faction, critical: late || !!p.critical, programId: p.id };
+          const pk = env.wake + 120; flex(it, st.m || 45, { minStart: pk, maxEnd: pk + 240 }) || flex(it, st.m || 45);
+        }
+        if (date === W.pub) { const at = p.config?.publishTime ? hm(p.config.publishTime) : null; const it = { id: W.pubId, kind: 'project', title: `Publicar · ${p.title}`, detail: `Racha: ${writeStreak(s, p, date)} semanas`, faction: p.faction, critical: true, programId: p.id }; if (at != null && !env.taken(at, at + 15)) push({ ...it, start: at, end: at + 15 }); else flex(it, 15, { late: true }); }
+      } else if (p.type === 'srs') {
+        const due = srsDue(p, date); if (!due.length) continue; const take = due.slice(0, p.config?.perDay || 3);
+        flex({ id: `prog:${p.id}:${date}`, kind: 'study', title: `Repaso · ${take.length === 1 ? take[0].title : take.length + ' temas'}`, detail: take.map(t => `${t.title} (${['1.º', '2.º', '3.º', '4.º', '5.º'][Math.min(t.step || 0, 4)]})`).join(' · ') + (due.length > take.length ? ` · +${due.length - take.length} mañana` : ''), faction: p.faction || mf(s, 'study'), critical: !!env.exam || !!p.critical, programId: p.id, srsIds: take.map(t => t.id) }, Math.min(60, 12 * take.length));
+      } else if (p.type === 'people') {
+        if (env.light && !p.critical) continue; const due = peopleDue(p, date)[0]; if (!due) continue;
+        flex({ id: `prog:${p.id}:${date}`, kind: 'reminder', title: `${due.how || 'Hablar con'} ${due.name}`, detail: due.last ? `Hace ${diffDays(date, due.last)} días` : 'Primera vez', faction: p.faction, programId: p.id, personId: due.id }, 10, { minStart: 17 * 60, maxEnd: 21 * 60 + 30 }) || flex({ id: `prog:${p.id}:${date}`, kind: 'reminder', title: `${due.how || 'Hablar con'} ${due.name}`, detail: due.last ? `Hace ${diffDays(date, due.last)} días` : 'Primera vez', faction: p.faction, programId: p.id, personId: due.id }, 10);
+      }
+    } catch (e) { notes.push(`Programa «${p.title}»: ${String(e.message).slice(0, 60)}`); }
+  }
+}
+// Al marcar hecho un bloque de programa: avanza lo que corresponda (páginas, repasos, personas)
+export function programDone(s, date, b) {
+  const p = (s.programs || []).find(x => x.id === b?.programId); if (!p) return;
+  if (p.type === 'read' && b.bookId) { const bk = (s.reading?.books || []).find(x => x.id === b.bookId); if (bk) { if (b.readUnit === 'chapters') { bk.curCh = Math.max(bk.curCh || 0, b.readTo); bk.updatedAt = Date.now(); if (bk.chapters && bk.curCh >= bk.chapters) { bk.status = 'done'; bk.end = date; bk.cur = bk.pages || bk.cur; } } else if ((bk.cur || 0) < b.readTo) logPage(s, date, bk.id, b.readTo); } if (p.config?.cadence === 'month') { p.config.books ??= {}; p.config.books[date.slice(0, 7)] ??= b.bookId; } }
+  if (p.type === 'srs') for (const it of p.items || []) if (b.srsIds?.includes(it.id)) { it.step = (it.step || 0) + 1; it.last = date; if (it.step >= SRS_STEPS.length) it.doneAll = true; }
+  if (p.type === 'people') { const x = (p.items || []).find(i => i.id === b.personId); if (x) x.last = date; }
+  if (p.type === 'run' && b.km) { const L = s.log?.[date]?.blocks?.[b.id]; if (L) L.km = b.km; }
+  p.updatedAt = Date.now();
+}
+
+// ═════════════════════════ CARTERA ═════════════════════════
+// s.finance.positions = [{ id, symbol, name, kind: 'accion'|'etf'|'fondo'|'cripto'|'efectivo', qty, cost, price? (manual), cur }]
+export function portfolio(s, prices = {}) {
+  const rows = []; let total = 0, cost = 0, prev = 0, missing = 0;
+  for (const p of s.finance?.positions || []) {
+    if (s.deleted?.[p.id]) continue;
+    const q = prices[p.symbol]; const priceEur = p.kind === 'efectivo' ? 1 : p.price != null && p.price !== '' ? Number(p.price) : q?.eur ?? null;
+    const value = priceEur != null ? priceEur * (Number(p.qty) || 0) : null; if (value == null) missing++;
+    const prevEur = q?.prevEur ?? priceEur; rows.push({ ...p, priceEur, value, pl: value != null && p.cost ? value - Number(p.cost) : null, chg: q?.chg ?? null, at: q?.at || null, native: q?.price, nativeCur: q?.cur });
+    if (value != null) { total += value; prev += (prevEur ?? priceEur) * (Number(p.qty) || 0); } cost += Number(p.cost) || 0;
+  }
+  const by = {}; for (const r of rows) if (r.value != null) by[r.kind || 'accion'] = (by[r.kind || 'accion'] || 0) + r.value;
+  return { rows: rows.sort((a, b) => (b.value || 0) - (a.value || 0)), total: Math.round(total * 100) / 100, cost, pl: cost ? total - cost : null, plPct: cost ? (total - cost) / cost * 100 : null, day: prev ? total - prev : null, dayPct: prev ? (total - prev) / prev * 100 : null, by, missing };
+}
+
+// ═════════════════════════ MODO DORMIR ═════════════════════════
+export function nightWindow(s, n, ctx = {}) {
+  const L = s.settings?.lock || {}; if (!L.night) return null;
+  const p = buildDay(s, n.date, ctx); if (p.paused || p.unplanned || p.bed == null || p.party) return null;
+  const from = p.bed - (L.nightMin || 60);
+  if (n.min >= from) return { from, until: p.nextWake, date: n.date };
+  if (p.wake != null && n.min < p.wake) return { from, until: p.wake, date: n.date, morning: true };
+  return null;
 }

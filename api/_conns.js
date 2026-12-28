@@ -164,3 +164,42 @@ export async function removeConn(u, p) {
   const user = await db.getUser(u); if (user?.whoop?.ext?.[p]) { const W = { ...user.whoop, ext: { ...user.whoop.ext } }; delete W.ext[p]; await db.saveWhoop(u, W); }
 }
 export async function saveOAuth(u, p, tokens) { const sec = await secrets.get(u); sec[p] = tokens; await secrets.set(u, sec); }
+
+
+// ───────── precios de la cartera (sin claves: Yahoo Finance y CoinGecko) ─────────
+const YH = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+async function yquote(sym) {
+  const { data } = await j(`${YH}${encodeURIComponent(sym)}?range=5d&interval=1d`);
+  const m = data?.chart?.result?.[0]?.meta; if (!m || m.regularMarketPrice == null) throw new Error('sin precio');
+  let price = m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose ?? price, cur = m.currency || 'EUR';
+  if (cur === 'GBp' || cur === 'GBX') { price /= 100; prev /= 100; cur = 'GBP'; }
+  return { price, prev, cur, name: m.longName || m.shortName || sym };
+}
+export async function syncPrices(user, { force = false } = {}) {
+  const pos = (user.state?.finance?.positions || []).filter(p => p.kind !== 'efectivo' && (p.price == null || p.price === '') && p.symbol && !user.state?.deleted?.[p.id]);
+  const W = { ...(user.whoop || {}) }; W.ext = { ...(W.ext || {}) }; W.history = { ...(W.history || {}) };
+  const P = { ...(W.ext.prices || {}) }; if (!force && P._at && Date.now() - P._at < 55 * 60000) return user.whoop;
+  const fx = { EUR: 1 }; const getFx = async (cur) => { if (fx[cur] != null) return fx[cur]; try { fx[cur] = (await yquote(`${cur}EUR=X`)).price; } catch { fx[cur] = null; } return fx[cur]; };
+  const crypto = pos.filter(p => p.kind === 'cripto'); const rest = pos.filter(p => p.kind !== 'cripto');
+  await Promise.all(rest.slice(0, 25).map(async (p) => {
+    try { const q = await yquote(p.symbol); const r = await getFx(q.cur); P[p.symbol] = { price: q.price, cur: q.cur, eur: r != null ? q.price * r : null, prevEur: r != null ? q.prev * r : null, chg: q.prev ? (q.price - q.prev) / q.prev * 100 : null, at: Date.now(), name: q.name }; }
+    catch (e) { P[p.symbol] = { ...(P[p.symbol] || {}), error: String(e.message).slice(0, 60) }; }
+  }));
+  if (crypto.length) {
+    try {
+      const ids = [...new Set(crypto.map(p => (p.cgId || p.symbol).toLowerCase()))].join(',');
+      const { data } = await j(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=eur&include_24hr_change=true`);
+      for (const p of crypto) { const v = data[(p.cgId || p.symbol).toLowerCase()]; if (v?.eur != null) P[p.symbol] = { price: v.eur, cur: 'EUR', eur: v.eur, prevEur: v.eur / (1 + (v.eur_24h_change || 0) / 100), chg: v.eur_24h_change ?? null, at: Date.now() }; else P[p.symbol] = { ...(P[p.symbol] || {}), error: 'no encontrado' }; }
+    } catch (e) { for (const p of crypto) P[p.symbol] = { ...(P[p.symbol] || {}), error: String(e.message).slice(0, 60) }; }
+  }
+  P._at = Date.now(); W.ext.prices = P;
+  const pf = E.portfolio(user.state, P); const t = today(user.state);
+  if (pf.rows.length && !pf.missing) W.history[t] = { ...(W.history[t] || {}), portfolio: Math.round(pf.total) };
+  await db.saveWhoop(user.id, W); return W;
+}
+export async function searchSymbols(q, kind) {
+  if (kind === 'cripto') { const { data } = await j(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`); return (data.coins || []).slice(0, 8).map(c => ({ symbol: c.symbol.toUpperCase(), cgId: c.id, name: c.name, kind: 'cripto' })); }
+  const { data } = await j(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0&lang=es-ES&region=ES`);
+  const K = { EQUITY: 'accion', ETF: 'etf', MUTUALFUND: 'fondo', CRYPTOCURRENCY: 'cripto' };
+  return (data.quotes || []).filter(x => x.symbol).slice(0, 8).map(x => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, kind: K[x.quoteType] || 'accion', exch: x.exchDisp || x.exchange }));
+}

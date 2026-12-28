@@ -1,6 +1,6 @@
 // Se llama cada minuto (pg_cron de Supabase). Envía los avisos que tocan y avisa de bloqueos.
 import { db, send, query, sendPush, pushReady, whoopSync, usageFor } from './_lib.js';
-import { syncConns, PROVIDERS } from './_conns.js';
+import { syncConns, PROVIDERS, syncPrices } from './_conns.js';
 import * as E from '../public/engine.js';
 
 export default async function handler(req, res) {
@@ -27,6 +27,7 @@ export async function tickUser(u, at = new Date()) {
   if (Object.entries(ext).some(([p, v]) => PROVIDERS[p] && (!v?.at || Date.now() - v.at > PROVIDERS[p].every * 60000))) {
     try { whoop = await syncConns({ ...u, whoop }); } catch { /* siguiente minuto */ }
   }
+  if (st.finance?.positions?.length && (!whoop?.ext?.prices?._at || Date.now() - whoop.ext.prices._at > 60 * 60000)) { try { whoop = await syncPrices({ ...u, whoop }); } catch { /* siguiente hora */ } }
   if (whoop && (E.applyWhoopWorkouts(st, whoop) | E.applyExt(st, whoop, E.logicalNow(E.localNow(st.profile.tz || 'Europe/Madrid', at))))) { st.updatedAt = Date.now(); await db.saveState(u.id, st); }
   E.setWhoop(whoop);
   const ln = E.logicalNow(E.localNow(st.profile.tz || 'Europe/Madrid', at));
