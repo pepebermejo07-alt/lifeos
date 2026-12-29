@@ -81,8 +81,9 @@ export function examSoon(s, date) {
   return (s.tasks || []).filter(t => !t.done && ['examen', 'parcial'].includes(t.type) && t.date >= date && diffDays(t.date, date) <= (s.settings?.examWindow ?? 2))
     .sort((a, b) => a.date.localeCompare(b.date))[0] || null;
 }
+export const sleepOn = (s, date) => { const f = s.profile?.wake?.from; return !f || date >= f; };
 export function wakeTarget(s, date) {
-  const w = s.profile?.wake || {}; const target = hm(w.target || '08:00');
+  const w = s.profile?.wake || {}; if (!sleepOn(s, date)) return hm(w.free || w.startTime || w.target || '09:00'); const target = hm(w.target || '08:00');
   if (!w.startDate || !w.reachBy || date >= w.reachBy) return target;
   const start = hm(w.startTime || w.target);
   if (date <= w.startDate) return start;
@@ -289,7 +290,7 @@ export function buildDay(s, date, ctx = {}) {
   const red = recovery && recovery.score < 34, green = recovery && recovery.score >= 67;
   const blocks = []; const notes = [];
   const push = (b) => { if (info.removed.includes(b.id)) return null; blocks.push({ checkable: true, critical: false, ...b }); return b; };
-  const commute = P.commuteMin ?? 30, buffer = P.commuteBuffer ?? 10;
+  const commute = Number(P.commuteMin) || 0, buffer = commute ? (P.commuteBuffer ?? 10) : 0;
 
   if (exam) notes.push(`Modo examen: ${exam.subject || exam.title} el ${prettyDate(exam.date)}. Lo demás se recorta.`);
   if (info.load === 'lleno') notes.push('Día lleno: solo lo imprescindible.');
@@ -320,12 +321,12 @@ export function buildDay(s, date, ctx = {}) {
   let lunch = null, dinnerAt = hm('21:15');
   if (classes.length) {
     const first = classes[0].start, last = Math.max(...classes.map(c => c.end));
-    fixed.push({ id: 'commute:go', kind: 'commute', start: first - commute - buffer, end: first - buffer, title: 'Salir hacia clase', detail: `${commute} min de trayecto`, faction: mf(s, 'study'), checkable: false, url: P.trafficUrl });
-    fixed.push({ id: 'commute:back', kind: 'commute', start: last, end: last + commute, title: 'Vuelta a casa', faction: mf(s, 'study'), checkable: false });
+    if (commute) fixed.push({ id: 'commute:go', kind: 'commute', start: first - commute - buffer, end: first - buffer, title: 'Salir hacia clase', detail: `${commute} min de trayecto`, faction: mf(s, 'study'), checkable: false, url: P.trafficUrl });
+    if (commute) fixed.push({ id: 'commute:back', kind: 'commute', start: last, end: last + commute, title: 'Vuelta a casa', faction: mf(s, 'study'), checkable: false });
     for (let i = 0; i < classes.length - 1; i++) {
       const gs = classes[i].end, ge = classes[i + 1].start; if (ge - gs < 40) continue;
       const isLunch = gs <= 15 * 60 && ge >= 13 * 60 + 30;
-      fixed.push({ id: `gap:${gs}`, kind: isLunch ? 'meal' : 'study', start: gs + 5, end: ge - 5, title: isLunch ? 'Comida' : 'Hueco · estudio', faction: isLunch ? mf(s, 'nutrition') : mf(s, 'study'), checkable: false });
+      fixed.push({ id: `gap:${gs}`, kind: isLunch ? 'meal' : 'study', start: gs + 5, end: ge - 5, title: isLunch ? 'Comida' : 'Hueco', faction: isLunch ? mf(s, 'nutrition') : mf(s, 'study'), checkable: false, ghost: !isLunch || !mod(s, 'nutrition') });
     }
     if (first >= 14 * 60) lunch = { start: first - commute - buffer - 60, end: first - commute - buffer - 15 };
     dinnerAt = Math.max(last + commute + 10, hm('20:45'));
@@ -334,8 +335,9 @@ export function buildDay(s, date, ctx = {}) {
   if (meals.length) {
     for (const m of meals) if (m.time) fixed.push({ id: `meal:${m.id}`, kind: 'meal', start: hm(m.time), end: hm(m.time) + (m.minutes || 30), title: m.name, detail: m.plan || '', faction: mf(s, 'nutrition'), checkable: true, mealId: m.id });
   } else {
-    if (lunch) fixed.push({ id: 'meal:lunch', kind: 'meal', start: lunch.start, end: lunch.end, title: 'Comida', faction: mf(s, 'nutrition'), checkable: false });
-    fixed.push({ id: 'meal:dinner', kind: 'meal', start: dinnerAt, end: dinnerAt + 30, title: 'Cena', faction: mf(s, 'nutrition'), checkable: false });
+    const gh = !mod(s, 'nutrition');
+    if (lunch) fixed.push({ id: 'meal:lunch', kind: 'meal', start: lunch.start, end: lunch.end, title: 'Comida', faction: mf(s, 'nutrition'), checkable: false, ghost: gh });
+    fixed.push({ id: 'meal:dinner', kind: 'meal', start: dinnerAt, end: dinnerAt + 30, title: 'Cena', faction: mf(s, 'nutrition'), checkable: false, ghost: gh });
   }
 
   // 2) despertar y dormir
@@ -352,7 +354,8 @@ export function buildDay(s, date, ctx = {}) {
   if (W && isoDow(nextDate) >= 6 && !ad.consistency) nextWake = Math.max(nextWake, hm(P.weekendWake || '09:00'));
   let bed = Math.max(nextWake + 1440 - Math.round((P.sleepHours || 8) * 60) - 15, hm('22:30'));
   if (ad.bedShift && !info.party) bed = Math.max(bed + ad.bedShift, hm('22:00'));
-  if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: 'Agua, luz natural y cama hecha', faction: mf(s, 'wake'), critical: true });
+  const SO = sleepOn(s, date);
+  if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: SO ? (P.wake?.note || '') : `Horario libre hasta el ${prettyDate(P.wake.from, { dow: false })}`, faction: mf(s, 'wake'), critical: SO, checkable: SO });
 
   // comidas de la dieta antes de despertar: se mueven a después
   for (const f of fixed) if (f.kind === 'meal' && f.start < wake + 20) { const dur = f.end - f.start; f.start = wake + 25; f.end = f.start + dur; }
@@ -403,7 +406,7 @@ export function buildDay(s, date, ctx = {}) {
   const Tm = mod(s, 'training'); const runP = !parked('training') ? programsOf(s, date).find(p => p.type === 'run') : null;
   if (Tm && !parked('training')) {
     const plan = trainingFor(s, dow); const ws = weekStats(s, date);
-    const gymDur = (T.gymMin || 75) + (T.gymTravel || 20);
+    const gymDur = (T.gymMin || 75) + (Number(T.gymTravel) || 0);
     let w = null;
     const pb = s.planB?.[date] || (tripOn(s, date)?.routineId ? { id: tripOn(s, date).routineId } : null);
     if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: pb ? (pb.min || r?.min || 40) : gymDur, routineId: r?.id }; }
@@ -423,7 +426,7 @@ export function buildDay(s, date, ctx = {}) {
   if (runP) { const rs = runSessionToday(s, runP, date, env, ctx); if (rs) { flex(rs.item, rs.dur, { maxEnd: 13 * 60 + 30 }) || flex(rs.item, rs.dur, { maxEnd: 22 * 60 + 30 }); notes.push(...rs.notes); } }
   if (!meals.length && mod(s, 'nutrition') === null) { /* sin desayuno explícito */ }
   else if (fastP?.config?.kind === 'window' && hm(fastP.config.from || '12:00') >= 12 * 60) { /* ventana de ayuno: sin desayuno */ }
-  else if (!meals.length) flex({ id: 'breakfast', kind: 'meal', title: 'Desayuno', faction: mf(s, 'nutrition'), checkable: false }, 20, { maxEnd: 12 * 60 });
+  else if (!meals.length) flex({ id: 'breakfast', kind: 'meal', title: 'Desayuno', faction: mf(s, 'nutrition'), checkable: false, ghost: !mod(s, 'nutrition') }, 20, { maxEnd: 12 * 60 });
 
   // hábitos
   if (mod(s, 'habits') && !parked('habits')) for (const h of s.habits || []) {
@@ -481,7 +484,7 @@ export function buildDay(s, date, ctx = {}) {
     const reading = mod(s, 'habits') && !parked('habits') ? (s.habits || []).find(h => h.when === 'night' && (!h.days || h.days.includes(dow))) : null;
     if (reading) push({ id: `habit:${reading.id}`, kind: 'habit', start: bed - (reading.minutes || 20) - 5, end: bed - 5, title: reading.title, detail: reading.detail || '', faction: reading.faction, critical: !!reading.critical });
     if (mod(s, 'close')) { let at = Math.min(dinnerAt + 35, bed - 60); for (const b of blocks) if (['fixed', 'class', 'exam', 'cal'].includes(b.kind) && b.start < at + 10 && b.end > at) at = b.end + 5; push({ id: 'close', kind: 'close', start: at, end: at + 10, title: 'Cierre del día', detail: 'Marca lo hecho y apunta lo nuevo', faction: mf(s, 'close'), critical: true, url: '#/close' }); }
-    if (W) push({ id: 'sleep', kind: 'sleep', start: bed, end: bed + 5, title: 'A dormir', detail: `Mañana, ${fmt(nextWake)}`, faction: mf(s, 'wake'), checkable: false });
+    if (W && sleepOn(s, nextDate)) push({ id: 'sleep', kind: 'sleep', start: bed, end: bed + 5, title: 'A dormir', detail: `Mañana, ${fmt(nextWake)}`, faction: mf(s, 'wake'), checkable: false });
   } else {
     const PT = s.settings?.party || {}; let back = hm(PT.back || '03:00'); if (back < 12 * 60) back += 1440;
     push({ id: 'party:prep', kind: 'meal', start: hm('20:00'), end: hm('20:20'), title: 'Antes de salir', detail: 'Cena con proteína y dos vasos de agua', faction: mf(s, 'nutrition'), checkable: true });
@@ -493,6 +496,8 @@ export function buildDay(s, date, ctx = {}) {
   for (const nt of ad.notes) { const ok = { cardio: has('goal:cardio'), hiit: has('goal:hiit'), walk: has('goal:walk'), extra: has('comp:'), bed: !info.party && !!W, consistency: !!W }[nt.k] ?? true; if (ok) notes.push(nt.t); }
   blocks.sort((a, b) => a.start - b.start || a.end - b.end);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
+  const shown = blocks.filter(b => !b.ghost); const SN = W && sleepOn(s, nextDate);
+  return { date, mode, wake, bed: SN ? bed : null, nextWake: SN ? nextWake : null, blocks: shown, notes, recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date), _all: blocks };
   return { date, mode, wake, bed: W ? bed : null, nextWake: W ? nextWake : null, blocks, notes, recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date) };
 }
 

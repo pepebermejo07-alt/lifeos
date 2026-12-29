@@ -155,6 +155,16 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Salgo**: marca «Salgo» en el día al planificar. Hora de volver en Ajustes → Bloqueo.
 - **Logros y «vas sobrado»** (2027): discretos. Si llevas semanas cumpliendo, te propone subir el listón.
 
+## 7b4. Empezar antes de las clases
+
+- **Ajustes → Planificación → Empieza el**: el día que LifeOS empieza a medir (por ejemplo, el 1 de enero).
+- **Clases**: tienen su propia fecha (la del cuatrimestre). Hasta entonces no salen ni clases ni trayectos.
+- **Ajustes → Despertar y sueño → Horario de sueño desde**: hasta ese día el despertar es libre (a la hora que pongas), sin bloqueo nocturno y sin contar.
+- Los exámenes salen siempre, aunque sean antes de que empiecen las clases.
+- Unos días antes de empezar, en Hoy aparece «Planificar desde el…» para dejar la primera semana lista.
+- **Trayectos**: no hay ninguno salvo que pongas minutos en Ajustes. Las comidas solo aparecen si usas Nutrición.
+- **Hoy**: «Elegir qué ver aquí», al final de Hoy, para dejar solo lo que mires cada día.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
