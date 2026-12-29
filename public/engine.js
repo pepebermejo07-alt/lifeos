@@ -81,7 +81,9 @@ export function examSoon(s, date) {
   return (s.tasks || []).filter(t => !t.done && ['examen', 'parcial'].includes(t.type) && t.date >= date && diffDays(t.date, date) <= (s.settings?.examWindow ?? 2))
     .sort((a, b) => a.date.localeCompare(b.date))[0] || null;
 }
-export const sleepOn = (s, date) => { const f = s.profile?.wake?.from; return !f || date >= f; };
+// El horario de sueño empieza cuando tú digas; si no dices nada, con las clases (si empiezan después que LifeOS)
+export function sleepFrom(s) { const f = s.profile?.wake?.from; if (f) return f; const sd = startDate(s); const t = (s.schedule?.terms || []).map(x => x.from).filter(x => x && (!sd || x > sd)).sort()[0]; return t || null; }
+export const sleepOn = (s, date) => { const f = sleepFrom(s); return !f || date >= f; };
 export function wakeTarget(s, date) {
   const w = s.profile?.wake || {}; if (!sleepOn(s, date)) return hm(w.free || w.startTime || w.target || '09:00'); const target = hm(w.target || '08:00');
   if (!w.startDate || !w.reachBy || date >= w.reachBy) return target;
@@ -355,7 +357,7 @@ export function buildDay(s, date, ctx = {}) {
   let bed = Math.max(nextWake + 1440 - Math.round((P.sleepHours || 8) * 60) - 15, hm('22:30'));
   if (ad.bedShift && !info.party) bed = Math.max(bed + ad.bedShift, hm('22:00'));
   const SO = sleepOn(s, date);
-  if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: SO ? (P.wake?.note || '') : `Horario libre hasta el ${prettyDate(P.wake.from, { dow: false })}`, faction: mf(s, 'wake'), critical: SO, checkable: SO });
+  if (W) push({ id: 'wake', kind: 'wake', start: wake, end: wake + 20, title: 'Despertar', detail: SO ? (P.wake?.routine || []).filter(x => !x.days?.length || x.days.includes(dow)).map(x => x.t).join(' · ') : `Sin horario hasta el ${prettyDate(sleepFrom(s), { dow: false })}`, faction: mf(s, 'wake'), critical: SO, checkable: SO });
 
   // comidas de la dieta antes de despertar: se mueven a después
   for (const f of fixed) if (f.kind === 'meal' && f.start < wake + 20) { const dur = f.end - f.start; f.start = wake + 25; f.end = f.start + dur; }

@@ -544,3 +544,9 @@ html[data-phase="night"] { --sky1: #2C5AA0; --sky2: #12808A; --sky3: #2A3F66; }
 .girows { display: grid; gap: 8px; } .girow { display: grid; grid-template-columns: 1fr 70px 70px 32px; gap: 6px; align-items: center; }
 .girow .field { padding: 11px 10px; font-size: 16px; } .gidel { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--fill3); color: var(--label2); font-size: 18px; cursor: pointer; }
 .tmain > * { grid-column: 1 / -1 !important; }
+.trk { display: grid; gap: 8px; } .trkcur { text-align: left; width: 100%; padding: 13px 14px; border-radius: 12px; border: 0; background: var(--fill3); font: inherit; font-size: 17px; color: var(--label); font-weight: 600; }
+.trksug { display: flex; flex-wrap: wrap; gap: 6px; } .trksug:empty { display: none; }
+.trkall summary, .more summary { list-style: none; cursor: pointer; color: var(--accent); font-weight: 600; font-size: 15px; padding: 4px 2px; } .trkall summary::-webkit-details-marker, .more summary::-webkit-details-marker { display: none; }
+.more { margin-top: 14px; } .trklist { max-height: 280px; overflow: auto; margin-top: 6px; border-radius: 14px; background: var(--card); }
+.trko { width: 100%; text-align: left; border: 0; background: transparent; font: inherit; } .trko.off { opacity: .45; }
+.wrrow { display: grid; gap: 8px; padding: 10px 0; border-bottom: .5px solid var(--sep); }
