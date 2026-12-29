@@ -163,7 +163,7 @@ function setStatus(d, id, status, extra = {}) {
   if (!status) tomb(`log:${d}:${id}`); else if (S.deleted) delete S.deleted[`log:${d}:${id}`];
   E.setBlock(S, d, id, status, extra);
   const b = plan(d).blocks.find(x => x.id === id);
-  if (b?.taskId && status === 'done' && id.startsWith('due:')) { const t = S.tasks.find(t => t.id === b.taskId); if (t) t.done = true; }
+  if (b?.taskId && status === 'done' && (id.startsWith('due:') || id.startsWith('task:'))) { const t = S.tasks.find(t => t.id === b.taskId); if (t) t.done = true; }
 }
 function addExcuse(key, text, temp) {
   const n = now(); S.excuses ??= [];
@@ -199,6 +199,8 @@ function viewHoy() {
   }
   if (p.unplanned) {
     h += `<button class="banner info fade-in" data-go="plan">${svgS(I.week, 24)}<div class="grow"><b>${E.isoDow(d) === 7 ? '¿Cómo se presenta la semana?' : 'Planifica esta semana'}</b><br>Exámenes, días cargados y foco. Sin plan no hay avisos.</div><span class="muted">›</span></button>`;
+    try { const pv = E.buildDay(S, d, { ...ctx(), preview: true }); const B = (pv.blocks || []).filter(b => b.kind !== 'plan');
+      if (B.length) h += `<div class="section">Así quedaría ${isToday ? 'hoy' : 'este día'} <small>borrador</small></div><div class="card pvcard">${B.map(b => `<div class="pv"><span class="num">${E.fmt(b.start % 1440)}</span><span class="pvdot" style="--c:${b.faction ? fc(b.faction) : 'var(--label3)'}"></span><span class="grow">${esc(b.title)}</span></div>`).join('')}<div class="tiny" style="margin-top:10px">Cuando planifiques la semana lo ajustas y empiezan los avisos.</div></div>`; } catch (e) { console.error(e); }
     return h;
   }
   if (isToday) h += `<div class="cheer">${esc(cheer(p, n))}</div>`;
@@ -823,7 +825,7 @@ const scrollChat = () => setTimeout(() => window.scrollTo(0, document.body.scrol
 
 
 function stateChip(pr, inline) {
-  const m = { ok: ['g', 'En ritmo'], done: ['g', 'Conseguido'], behind: ['', 'Por detrás'], nodata: ['b', 'Sin datos aún'] }[pr.state]; if (!m) return '';
+  const m = { ok: ['g', 'En ritmo'], done: ['g', 'Conseguido'], behind: ['', 'Por detrás'], late: ['', 'Fecha pasada'], nodata: ['b', 'Sin datos aún'] }[pr.state]; if (!m) return '';
   return `<span class="tag ${m[0]}" style="${inline ? '' : 'margin:8px 0 0;display:inline-block'}">${m[1]}</span>`;
 }
 function gauge(pr, g, size = 116) {
@@ -1215,7 +1217,7 @@ function recurringBlock() {
   const n = now(); const R = (S.finance?.recurring || []).filter(r => !S.deleted?.[r.id]); const mm = E.moneyMonth(S, n.date);
   let h = `<div class="section">Movimientos periódicos <button class="btn sm tint" data-a="rec-new">Añadir</button></div>`;
   h += `<div class="card"><div class="kv"><div><b>${eur(mm.aportacion)}</b><span>aportado este mes</span></div><div><b>${eur(mm.ahorro)}</b><span>ahorrado</span></div><div><b>${eur(mm.gasto)}</b><span>pagos fijos</span></div></div></div>`;
-  h += R.length ? `<div class="list">${R.map(r => `<button class="li" style="width:100%;text-align:left" data-a="rec-edit" data-id="${r.id}"><div class="grow"><b>${RK[r.kind]} · ${eur(Number(r.amount))}</b><div class="sub">${esc(r.name || '')} · ${r.every === 'week' ? 'los ' + DOWL[(Number(r.dow) || 1) - 1] : 'el día ' + (r.day || 1) + ' de cada mes'}${r.positionId ? ' · suma a tu cartera' : ''}</div></div><span class="chev">›</span></button>`).join('')}</div>` : `<div class="card empty">«100 € el día 1 al MSCI World»: el día que toca te lo recuerdo, lo marcas y queda apuntado (y sumado a tu posición).</div>`;
+  h += R.length ? `<div class="list">${R.map(r => `<button class="li" style="width:100%;text-align:left" data-a="rec-edit" data-id="${r.id}"><div class="grow"><b>${RK[r.kind]} · ${eur(Number(r.amount))}</b><div class="sub">${r.name ? esc(r.name) + ' · ' : ''}${r.every === 'week' ? 'los ' + DOWL[(Number(r.dow) || 1) - 1] : 'el día ' + (r.day || 1) + ' de cada mes'}${r.positionId ? ' · suma a tu cartera' : ''}</div></div><span class="chev">›</span></button>`).join('')}</div>` : `<div class="card empty">«100 € el día 1 al MSCI World»: el día que toca te lo recuerdo, lo marcas y queda apuntado (y sumado a tu posición).</div>`;
   return h;
 }
 function recSheet(r) {
@@ -1587,13 +1589,25 @@ function draw() {
   app.innerHTML = v() + (full ? '' : tabbar(r));
   app.className = full ? (r === 'coach' ? 'app' : '') : 'app'; document.documentElement.dataset.route = r;
   window.scrollTo(0, scroll);
-  const wire = (ta, prev) => { if (ta) ta.oninput = () => { $(prev).innerHTML = ta.value.split('\n').filter(Boolean).map(l => capChip(E.parseCapture(l, S, now().date))).join(''); }; };
+  const wire = (ta, prev) => { if (ta) ta.oninput = () => { $(prev).innerHTML = splitCapture(ta.value).map(l => capChip(E.parseCapture(l, S, now().date))).join(''); }; };
   const jm = $('#jmic'); if (jm) jm.onclick = () => listen($('#jtxt'), jm);
   wire($('#closecap'), '#closeprev'); wire($('#plcap'), '#plprev'); wire($('#wcap'), '#wcapprev');
 }
 function capChip(x) {
-  const t = x.kind === 'task' ? `${x.type} · ${x.subject || 'sin asignatura'} · ${x.date ? E.prettyDate(x.date, { dow: false }) : 'sin fecha'}${x.time ? ' ' + x.time : ''}` : x.kind === 'meal' ? `${x.meal}${x.protein ? ' · ' + x.protein + ' g' : ''}` : x.kind === 'water' ? `Agua · ${x.ml} ml` : x.kind === 'projectLog' ? 'Avance de proyecto' : x.kind === 'goal' ? `Objetivo · ${x.title}` : x.kind;
-  return `<span class="chip" style="height:auto;padding:6px 12px;white-space:normal">${esc(t)}</span>`;
+  const D = (d) => d ? E.prettyDate(d, { dow: true }) : '';
+  const L = { task: () => x.type === 'tarea' ? `Tarea · ${x.title}${x.date ? ' · ' + D(x.date) : ' · hoy'}` : `${E.cap ? '' : ''}${x.type[0].toUpperCase() + x.type.slice(1)} · ${x.subject || x.title} · ${D(x.date)}${x.time ? ' ' + x.time : ''}`,
+    event: () => `${x.title} · ${D(x.date)} ${x.start}${x.minutes ? ` (${x.minutes} min)` : ''}`, recurring: () => `${x.title} · cada ${x.days.map(d => E.DOWS[d - 1]).join(', ')} ${x.start}–${x.end}`,
+    trip: () => `Viaje · ${x.dest} · ${E.prettyDate(x.from, { dow: false })} – ${E.prettyDate(x.to, { dow: false })}`, meeting: () => `${x.mkind} · ${x.with || '¿con quién?'} · ${D(x.date)}${x.time ? ' ' + x.time : ''}`,
+    delegate: () => `Delegar a ${x.who} · ${x.what}`, gift: () => `${x.occasion || 'Regalo'} · ${x.who}${x.date ? ' · ' + D(x.date) : ''}`, meal: () => `${x.meal}${x.text ? ' · ' + x.text : ''}${x.protein ? ' · ' + x.protein + ' g' : ''}`,
+    water: () => `Agua · ${x.ml} ml`, party: () => 'Noche fuera', goal: () => `Objetivo · ${x.title}`, projectLog: () => 'Avance de proyecto', error: () => x.msg, none: () => '' };
+  const t = (L[x.kind] || (() => x.kind))(); if (!t) return '';
+  return `<span class="chip ${x.kind === 'error' ? 'err' : ''}" style="height:auto;padding:6px 12px;white-space:normal">${esc(t)}</span>`;
+}
+// Separa «gym a las 7, examen el martes, comprar leche» sin romper «cena con Ana el viernes, 21:30»
+function splitCapture(text) {
+  const out = []; for (const part of String(text || '').split(/\n|;/)) { for (const bit of part.split(',')) { const b = bit.trim(); if (!b) continue; const onlyWhen = /^(el |a las |de |del |hoy|mañana|manana|pasado|\d)/i.test(b) && !/[a-záéíóúñ]{4,}/i.test(b.replace(/\b(el|a las|de|del|hoy|mañana|pasado|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|que viene|las)\b/gi, ''));
+      if (onlyWhen && out.length) out[out.length - 1] += ', ' + b; else out.push(b); } }
+  return out;
 }
 const applyCap = (x) => E.applyCapture(S, x, now().date);
 function liveTick() {
@@ -1618,7 +1632,7 @@ document.addEventListener('click', async (ev) => {
       if (id.startsWith('dele:') && S.log?.[d]?.blocks?.[id]?.status !== 'done') { const x = (S.delegated || []).find(z => z.id === id.slice(5)); if (x && confirm(`¿${x.who} ya lo ha hecho?\n\n${x.what}`)) x.done = true; else if (x) x.due = E.addDays(d, 2); }
       const cur = S.log?.[d]?.blocks?.[id]?.status; const bb = plan(d).blocks.find(x => x.id === id); if (cur !== 'done') { burst(a, bb?.faction ? fc(bb.faction) : 'var(--green)'); setTimeout(() => { document.querySelectorAll(`[data-a="done"][data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('done-pop')); const pr = E.dayProgress(S, plan(d)); if (pr.total && pr.done === pr.total) toast('Día completo. Así sí.'); }, 30); } setStatus(d, id, cur === 'done' ? null : 'done', bb?.kind === 'run' ? { km: bb.km ?? S.training?.runKm } : {}); if (cur !== 'done' && bb?.programId) E.programDone(S, d, bb); save(); if (cur !== 'done') navigator.vibrate?.(12); break; }
     case 'goplan': go('plan'); break;
-    case 'wcap': { const ta = $('#wcap'); const lines = (ta?.value || '').split(/\n|;|,(?![^(]*\))/).map(x => x.trim()).filter(Boolean); if (!lines.length) break; const msgs = lines.map(l => applyCap(E.parseCapture(l, S, n.date))); save(); toast(lines.length === 1 ? msgs[0] : `${lines.length} cosas ordenadas`); break; }
+    case 'wcap': { const ta = $('#wcap'); const lines = splitCapture(ta?.value); if (!lines.length) break; const R = lines.map(l => ({ l, x: E.parseCapture(l, S, n.date) })); const bad = R.filter(r => r.x.kind === 'error'), ok = R.filter(r => !['error', 'none'].includes(r.x.kind)); const msgs = ok.map(r => applyCap(r.x)); if (ok.length) save(); if (bad.length) { setTimeout(() => { const t2 = $('#wcap'); if (t2) { t2.value = bad.map(r => r.l).join('\n'); t2.focus(); } }, 60); toast(bad[0].x.msg); } else toast(msgs.length === 1 ? msgs[0] : `${msgs.length} cosas ordenadas`); break; }
     case 'glass': { S.nutrition.water ??= {}; const i = Number(a.dataset.i); const cur = Math.floor((S.nutrition.water[n.date] || 0) / 250); S.nutrition.water[n.date] = (i + 1 === cur ? i : i + 1) * 250; save(); navigator.vibrate?.(8); break; }
     case 'hab': { const on = S.log?.[n.date]?.blocks?.[id]?.status === 'done'; if (!on) burst(a, 'var(--green)'); setStatus(n.date, id, on ? null : 'done'); save(); break; }
     case 'devices': deviceSheet(); break;
@@ -1797,7 +1811,7 @@ document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.a === 'tday') { const d = Number(el.dataset.d); S.training.days ??= {}; if (el.value) S.training.days[d] = el.value; else delete S.training.days[d]; save(); return; }
   if (el.dataset.a === 'card-on') return;
-  if (el.dataset.gr) { const [sid, iid] = el.dataset.gr.split(':'); const sb = S.grades?.subjects?.find(x => x.id === sid); const it = sb?.items?.find(x => x.id === iid); if (!it) return; const v = String(el.value).trim().replace(',', '.'); it.grade = v === '' ? null : Math.max(0, Math.min(10, Number(v))); sb.updatedAt = Date.now(); save(); return; }
+  if (el.dataset.gr) { const [sid, iid] = el.dataset.gr.split(':'); const sb = S.grades?.subjects?.find(x => x.id === sid); const it = sb?.items?.find(x => x.id === iid); if (!it) return; const v = String(el.value).trim().replace(',', '.'); const nv = Number(v); if (v !== '' && !isFinite(nv)) { toast('Escribe una nota de 0 a 10'); el.value = it.grade ?? ''; return; } if (nv > 10) toast('Las notas van de 0 a 10: la dejo en 10'); it.grade = v === '' ? null : Math.max(0, Math.min(10, nv)); sb.updatedAt = Date.now(); save(); return; }
   if (el.dataset.pl) { PL.draft[el.dataset.pl] = el.value; return; }
   const path = el.dataset.bind; if (!path) return;
   const keys = path.split('.'); const last = keys.pop(); const obj = keys.reduce((o, k) => (o[k] ??= {}), S);
@@ -1828,7 +1842,7 @@ function captureSheet() {
   inp.oninput = () => { sh.querySelector('#capprev').innerHTML = inp.value ? capChip(E.parseCapture(inp.value, S, now().date)) : ''; };
 }
 // Seguimiento de objetivos: pocas opciones, las que tienen sentido para lo que escribes
-const TRK_KW = { sleepHours: 'dorm sueño horas', sleepPerf: 'dorm sueño', sleepConsistency: 'dorm sueño regular constan', steps: 'paso caminar', recovery: 'recup', hrv: 'vfc hrv', rhr: 'pulso reposo', strain: 'esfuerzo strain', weight: 'peso kilo adelgaz', pages: 'leer página lectura', booksDone: 'libro leer lectura', studyMin: 'estudi horas', mood: 'ánimo feliz humor', portfolio: 'cartera invert', portfolioRet: 'rentab invert', aport: 'ahorr aport', runKmW: 'correr km carrera', rideKm: 'bici', duoXp: 'duolingo idioma', duoStreak: 'duolingo racha idioma', commits: 'github código', papers: 'paper artículo investig', spend: 'gasto gastar', income: 'ingreso', balance: 'saldo banco', mindful: 'medit mindful' };
+const TRK_KW = { sleepHours: 'dorm sueño', sleepPerf: 'dorm sueño', sleepConsistency: 'dorm sueño regular constan', steps: 'paso caminar', recovery: 'recup', hrv: 'vfc hrv', rhr: 'pulso reposo', strain: 'esfuerzo strain', weight: 'peso kilo adelgaz', pages: 'leer página lectura', booksDone: 'libro leer lectura', studyMin: 'estudi enfoque concentr', mood: 'ánimo feliz humor', portfolio: 'cartera invert', portfolioRet: 'rentab invert', aport: 'ahorr aport', runKmW: 'correr km carrera', rideKm: 'bici', duoXp: 'duolingo idioma', duoStreak: 'duolingo racha idioma', commits: 'github código', papers: 'paper artículo investig', spend: 'gasto gastar', income: 'ingreso', balance: 'saldo banco', mindful: 'medit mindful' };
 function trackOpts() {
   const o = [];
   for (const h of S.habits || []) { o.push({ v: 'count:habit:' + h.id, l: `Días con «${h.title}»`, k: h.title.toLowerCase(), ok: true }); o.push({ v: 'streak:habit:' + h.id, l: `Racha de «${h.title}»`, k: h.title.toLowerCase() + ' racha', ok: true }); }
@@ -1842,8 +1856,10 @@ function wireTrack(sh) {
   const inp = sh.querySelector('[name=auto]'); const title = sh.querySelector('[name=title]'); const O = trackOpts();
   const set = (v) => { inp.value = v; sh.querySelector('#trkcur').textContent = trackLabel(v); const un = sh.querySelector('[name=unit]'); const m = v.startsWith('whoop:') ? E.METRICS[v.slice(6)] : null; if (m?.unit && un && !un.value) un.value = m.unit; sug(); };
   const chip = (o) => `<button type="button" class="chip ${inp.value === o.v ? 'on' : ''}" data-tv="${esc(o.v)}">${esc(o.l)}</button>`;
-  const sug = () => { const words = (title.value || '').toLowerCase().split(/\s+/).filter(w => w.length > 3).map(w => w.slice(0, 5)); const hits = words.length ? O.filter(o => o.ok && words.some(w => o.k.includes(w))).slice(0, 3) : [];
-    sh.querySelector('#trksug').innerHTML = hits.map(chip).join('') + (inp.value ? `<button type="button" class="chip" data-tv="">A mano</button>` : ''); };
+  const STOP = new Set(['horas', 'hora', 'semana', 'media', 'dias', 'días', 'este', 'esta', 'todos', 'todas', 'cada', 'menos', 'llegar', 'tener', 'hacer', 'conseguir', 'quiero', 'antes', 'durante', 'veces', 'minimo', 'mínimo', 'maximo', 'máximo', 'total', 'entre']);
+  const sug = () => { const words = (title.value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-zñ]+/).filter(w => w.length > 3 && !STOP.has(w)).map(w => w.slice(0, 5)); const kn = (o) => o.k.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const all = words.length ? O.filter(o => words.some(w => kn(o).split(/\s+/).some(k => k.startsWith(w) || w.startsWith(k.slice(0, 5)) && k.length >= 4))) : []; const hits = all.filter(o => o.ok).slice(0, 3); const miss = !hits.length && all.find(o => !o.ok);
+    sh.querySelector('#trksug').innerHTML = hits.map(chip).join('') + (inp.value ? `<button type="button" class="chip" data-tv="">A mano</button>` : '') + (miss ? `<div class="tiny" style="width:100%">Para medirlo solo, conecta ${esc(miss.src)} en Ajustes → Conexiones. Mientras, a mano.</div>` : ''); };
   const list = () => { const q = (sh.querySelector('#trkq').value || '').toLowerCase(); const L = O.filter(o => !q || o.k.includes(q) || o.l.toLowerCase().includes(q)); const on = L.filter(o => o.ok), off = L.filter(o => !o.ok);
     sh.querySelector('#trklist').innerHTML = on.map(o => `<button type="button" class="li trko" data-tv="${esc(o.v)}"><span class="grow">${esc(o.l)}</span>${o.src ? `<span class="tiny">${esc(o.src)}</span>` : ''}</button>`).join('') + (off.length && q ? `<div class="tiny" style="margin:10px 4px 4px">Sin conectar</div>` + off.slice(0, 6).map(o => `<div class="li trko off"><span class="grow">${esc(o.l)}</span><span class="tiny">${esc(o.src)}</span></div>`).join('') : ''); };
   title.addEventListener('input', sug); sh.querySelector('#trkq').addEventListener('input', list); sug(); list();
@@ -1856,7 +1872,7 @@ function goalSheet(g) {
   const sh = sheet(`<h3>${g ? 'Editar objetivo' : 'Nuevo objetivo'}</h3>${g ? '' : `<details class="more" style="margin:0 0 6px"><summary>Ideas y plantillas</summary><div class="btns" style="margin-top:8px"><button type="button" class="btn sm tint" id="tplhs">${svgS(I.heart, 14)} WHOOP Healthspan (9 métricas)</button><button type="button" class="btn sm" id="tplcomp">Compuesto vacío</button></div>${(() => { const ideas = GOAL_IDEAS.map((t, i) => [t, i]).filter(([t]) => connected(E.srcOf(t.metric))); return ideas.length ? `<div class="sub" style="margin:12px 0 6px">Con tus apps conectadas</div><div class="btns">${ideas.map(([t, i]) => `<button type="button" class="btn sm" data-a="goal-tpl" data-id="${i}">${esc(t.title)}</button>`).join('')}</div>` : ''; })()}</details>`}<form data-sheet="goal" data-id="${g?.id || ''}">
     <label class="lab">Objetivo</label><input class="field" name="title" value="${esc(g?.title || '')}" placeholder="Escríbelo con tus palabras: dormir 8 horas, leer 12 libros…" required>
     <div class="grid2"><div><label class="lab">Meta</label><input class="field" name="target" type="number" step="any" value="${g?.target ?? 1}"></div><div><label class="lab">Unidad</label><input class="field" name="unit" value="${esc(g?.unit || '')}" placeholder="libros"></div></div>
-    <label class="lab">Fecha límite</label><input class="field" name="deadline" type="date" value="${g?.deadline || ''}">
+    <label class="lab">Fecha límite</label><input class="field" name="deadline" type="date" min="${now().date}" value="${g?.deadline || ''}">
     <label class="lab">Cómo lo mido</label><input type="hidden" name="auto" value="${esc(auto)}"><div class="trk"><button type="button" class="trkcur" id="trkcur">${esc(trackLabel(auto))}</button><div class="trksug" id="trksug"></div>
       <details class="trkall"><summary>Ver todas</summary><input class="field" id="trkq" placeholder="Buscar: sueño, pasos, libros…" style="margin-top:8px"><div class="trklist" id="trklist"></div></details></div>
     <details class="more"><summary>Más opciones</summary>
@@ -1973,7 +1989,7 @@ function editionSheet() {
 function sheetSubmit(kind, data, f) {
   const n = now(); const id = f.dataset.id;
   if (kind === 'excuse') { const o = f._o; if (data.due && o.msId) { for (const c of [...S.projects, ...S.goals]) for (const m of c.milestones || []) if (m.id === o.msId) { m.due = data.due; (m.history ??= []).push({ at: n.date, text: data.text }); } } else addExcuse(o.key, data.text, o.temp); if (o.blockId) setStatus(o.date, o.blockId, 'excused', { excuse: data.text }); toast('Excusa registrada'); }
-  if (kind === 'capture') toast(applyCap(E.parseCapture(data.text, S, n.date)));
+  if (kind === 'capture') { const x = E.parseCapture(data.text, S, n.date); if (x.kind === 'error') { toast(x.msg); return; } if (x.kind === 'none') return; toast(applyCap(x)); }
   if (kind === 'goal') {
     const ts = f.querySelectorAll('[name=ms_t]'), dsx = f.querySelectorAll('[name=ms_d]'), is = f.querySelectorAll('[name=ms_i]'), ids = f.querySelectorAll('[data-ms]');
     const milestones = [...ts].map((t, i) => ({ id: ids[i].dataset.ms || E.uid(), title: t.value.trim(), due: dsx[i].value || null, important: is[i].checked })).filter(m => m.title);
@@ -1981,7 +1997,9 @@ function sheetSubmit(kind, data, f) {
     let auto = null; const av = data.auto;
     if (av?.startsWith('count:')) auto = { type: 'count', prefix: av.slice(6) }; else if (av?.startsWith('streak:')) auto = { type: 'streak', id: av.slice(7) }; else if (av?.startsWith('whoop:')) auto = { type: 'whoop', metric: av.slice(6), window: Number(data.window) || 7, dir: data.dir || E.WHOOP_METRICS[av.slice(6)]?.dir }; else if (av) auto = { type: av };
     const unit = data.unit || (auto?.type === 'whoop' ? E.WHOOP_METRICS[auto.metric].unit : '');
-    const g = { id: id || E.uid(), title: data.title, faction: data.faction || null, target: Number(String(data.target).replace(',', '.')) || 1, unit, deadline: data.deadline || null, auto, adapt: !!data.adapt, start: S.goals.find(x => x.id === id)?.start || now().date, milestones, current: S.goals.find(x => x.id === id)?.current || 0 };
+    const prevG = S.goals.find(x => x.id === id); const tgt = Number(String(data.target).replace(',', '.')); const baseline = prevG?.auto?.metric === auto?.metric && prevG?.baseline != null ? prevG.baseline : auto?.type === 'whoop' && !E.WHOOP_METRICS[auto.metric]?.week ? (E.metricValue(auto.metric, now().date, auto.window || 7) ?? null) : null;
+    if (auto?.type === 'whoop' && !data.dir && baseline != null && isFinite(tgt)) auto.dir = baseline > tgt ? 'down' : 'up';
+    const g = { id: id || E.uid(), title: String(data.title || '').trim() || 'Objetivo', faction: data.faction || null, target: isFinite(tgt) && tgt > 0 ? tgt : 1, unit, baseline, deadline: data.deadline && (id || data.deadline >= now().date) ? data.deadline : null, auto, adapt: !!data.adapt, start: S.goals.find(x => x.id === id)?.start || now().date, milestones, current: S.goals.find(x => x.id === id)?.current || 0 };
     if (id) S.goals = S.goals.map(x => x.id === id ? g : x); else S.goals.push(g);
   }
   if (kind === 'composite') {
@@ -2002,8 +2020,9 @@ function sheetSubmit(kind, data, f) {
     sb.items = [...f.querySelectorAll('.girow')].map(r => ({ iid: r.dataset.iid, nm: r.querySelector('[name="in"]').value.trim(), w: num(r.querySelector('[name="iw"]').value), mn: num(r.querySelector('[name="im"]').value) })).filter(x => x.nm).map(({ iid, nm, w, mn }) => { const o = old.find(z => (iid && z.id === iid) || z.name === nm); return { id: o?.id || E.uid(), name: nm, weight: w || 0, grade: o?.grade ?? null, min: mn }; }); sb.updatedAt = Date.now(); if (!id0) S.grades.subjects.push(sb); }
   if (kind === 'meet') { S.meetings ??= []; const id0 = f.dataset.id; const m = id0 ? S.meetings.find(x => x.id === id0) : { id: E.uid() }; Object.assign(m, { kind: data.kind, with: data.with.trim(), date: data.date, start: data.start, minutes: Number(data.minutes) || 60, prep: data.prep, title: m.title || `${data.kind} con ${data.with}`, updatedAt: Date.now() }); if (!id0) S.meetings.push(m); }
   if (kind === 'follow') { const m = S.meetings.find(x => x.id === f.dataset.id); m.notes = data.notes; m.rate = data.rate ? Number(data.rate) : m.rate; m.followed = true; m.updatedAt = Date.now(); let k = 0; for (const l of String(data.tasks || '').split('\n').map(x => x.trim()).filter(Boolean)) { applyCap(E.parseCapture(l, S, now().date)); k++; } for (const l of String(data.dele || '').split('\n').map(x => x.trim()).filter(Boolean)) { const x = E.parseCapture('delegar a ' + l, S, now().date); if (x.kind === 'delegate') { E.applyCapture(S, { ...x }, now().date); S.delegated.at(-1).meetingId = m.id; k++; } } E.setBlock(S, m.date, `meetf:${m.id}`, 'done'); closeSheet(); save(); toast(k ? `${k} cosas al plan` : 'Guardado'); return; }
-  if (kind === 'trip') { S.trips ??= []; const id0 = f.dataset.id; const t = id0 ? S.trips.find(x => x.id === id0) : { id: E.uid() }; const lines = String(data.packing || '').split('\n').map(x => x.trim()).filter(Boolean); const old = t.packing || []; Object.assign(t, { dest: data.dest.trim(), from: data.from, to: data.to < data.from ? data.from : data.to, routineId: data.routineId || null, packing: lines.map(l => ({ id: old.find(o => o.t === l)?.id || E.uid(), t: l, done: !!old.find(o => o.t === l)?.done })), updatedAt: Date.now() }); if (data.tpl) S.packingTemplate = lines; if (!id0) S.trips.push(t); }
+  if (kind === 'trip') { S.trips ??= []; const id0 = f.dataset.id; const t = id0 ? S.trips.find(x => x.id === id0) : { id: E.uid() }; const lines = String(data.packing || '').split('\n').map(x => x.trim()).filter(Boolean); const old = t.packing || []; Object.assign(t, { dest: data.dest.trim(), from: data.to && data.to < data.from ? data.to : data.from, to: data.to && data.to < data.from ? data.from : (data.to || data.from), routineId: data.routineId || null, packing: lines.map(l => ({ id: old.find(o => o.t === l)?.id || E.uid(), t: l, done: !!old.find(o => o.t === l)?.done })), updatedAt: Date.now() }); if (data.tpl) S.packingTemplate = lines; if (!id0) S.trips.push(t); }
   if (kind === 'gift') { S.gifts ??= []; const id0 = f.dataset.id; const g = id0 ? S.gifts.find(x => x.id === id0) : { id: E.uid(), bought: false }; Object.assign(g, { who: data.who.trim(), idea: data.idea, occasion: data.occasion, date: data.date || null, updatedAt: Date.now() }); if (!id0) S.gifts.push(g); }
+  if (kind === 'rec' && !(Number(String(data.amount).replace(',', '.')) > 0)) { toast('Pon un importe mayor que 0'); return; }
   if (kind === 'rec') { S.finance ??= {}; S.finance.recurring ??= []; const id0 = f.dataset.id; const r = id0 ? S.finance.recurring.find(x => x.id === id0) : { id: E.uid() }; Object.assign(r, { kind: data.kind, amount: Number(String(data.amount).replace(',', '.')) || 0, name: data.name, every: data.every, day: data.every === 'month' ? Math.max(1, Math.min(31, Number(data.day) || 1)) : null, dow: data.every === 'week' ? Math.max(1, Math.min(7, Number(data.day) || 1)) : null, positionId: data.positionId || null, updatedAt: Date.now() }); if (!id0) S.finance.recurring.push(r); }
   if (kind === 'weight') { const w = Number(String(data.w).replace(',', '.')); if (!w) return; S.metrics ??= {}; S.metrics.weight ??= []; const d0 = now().date; S.metrics.weight = S.metrics.weight.filter(x => x.date !== d0); S.metrics.weight.push({ date: d0, value: w }); save(); toast('Peso apuntado'); return; }
   if (kind === 'srs-add') { const p = S.programs.find(x => x.id === f.dataset.id); if (data.title?.trim()) { E.srsAdd(p, data.title.trim(), now().date); p.updatedAt = Date.now(); save(); toast('Añadido al repaso'); } return; }
