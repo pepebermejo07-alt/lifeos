@@ -450,7 +450,7 @@ export function buildDay(s, date, ctx = {}) {
     const pb = s.planB?.[date] || (tripOn(s, date)?.routineId ? { id: tripOn(s, date).routineId } : null);
     if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).join(' · '), critical: true, dur: pb ? (pb.min || r?.min || 40) : gymDur, routineId: r?.id }; }
     else if (plan === 'run') { const km = T.runKm || 3; w = { id: 'run', kind: 'run', title: `Correr ${String(km).replace('.', ',')} km`, detail: 'Ritmo cómodo', critical: true, dur: Math.round(10 + km * 7.5) }; }
-    else if ((ws.gymPlan - ws.gym > 0 || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
+    else if (((ws.gymPlan - ws.gym > 0 && (!realToday(s) || date === realToday(s))) || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
     if (runP && w?.kind === 'run') w = null; // el plan de carrera manda en los días de correr
     if (w) {
       if (exam) w = { id: w.id, kind: 'workout', title: LIGHT.walk, detail: 'Semana de examen: despeja la cabeza sin cansarte', critical: false, dur: 30 };
@@ -459,7 +459,10 @@ export function buildDay(s, date, ctx = {}) {
       else if (info.load === 'lleno') w = { ...w, title: `${w.title} (corto)`, dur: Math.min(w.dur, 45), critical: false };
       else if (ad.easy && w.kind === 'gym') w = { ...w, detail: 'Objetivo de recuperación por detrás: sin llegar al fallo. ' + (w.detail || '') };
       const item = { ...w, faction: mf(s, 'training') };
-      flex(item, item.dur, { maxEnd: 13 * 60 + 30 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
+      const ga = T.gymAt ? hm(T.gymAt) : null, gw = T.gymWhen || '';
+      if (ga != null) flex(item, item.dur, { minStart: ga, maxEnd: ga + item.dur + 45 }) || flex(item, item.dur, { minStart: ga - 90, maxEnd: ga + item.dur + 150 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
+      else if (gw === 'tarde') flex(item, item.dur, { minStart: 15 * 60, maxEnd: 22 * 60 + 30 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
+      else flex(item, item.dur, { maxEnd: 13 * 60 + 30 }) || flex(item, item.dur, { maxEnd: 22 * 60 + 30 });
     }
   }
   if (runP) { const rs = runSessionToday(s, runP, date, env, ctx); if (rs) { flex(rs.item, rs.dur, { maxEnd: 13 * 60 + 30 }) || flex(rs.item, rs.dur, { maxEnd: 22 * 60 + 30 }); notes.push(...rs.notes); } }
@@ -473,7 +476,10 @@ export function buildDay(s, date, ctx = {}) {
     if (h.days && !h.days.includes(dow)) continue;
     const boosted = ad.habits.has(h.id);
     if ((light || exam) && !h.critical && !h.always && !boosted) continue;
-    flex({ id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }, h.minutes || 15, h.when === 'evening' ? { late: true } : {});
+    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }; const hd = h.minutes || 15;
+    if (h.at) { const st = hm(h.at); flex(hb, hd, { minStart: st, maxEnd: st + hd + 20 }) || flex(hb, hd, { minStart: st - 30, maxEnd: st + hd + 90 }) || flex(hb, hd, {}); }
+    else if (h.when === 'morning') flex(hb, hd, { maxEnd: 12 * 60 }) || flex(hb, hd, {});
+    else flex(hb, hd, h.when === 'evening' ? { late: true } : {});
   }
 
   // estudio
@@ -890,6 +896,18 @@ export function parseCapture(text, s, today) {
   if (minutes != null && (minutes < 5 || minutes > 12 * 60)) minutes = null;
   if ((m = t.match(/^(reunion|entrevista|llamada)\b/))) { const w = raw.match(/\bcon\s+([^,]+?)(?=\s+(?:el|este|esta|hoy|mañana|manana|pasado|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo|a las|de\s+\d|\d)|$)/i); return { kind: 'meeting', mkind: m[1], with: w ? w[1].trim() : '', date: date || today, time, minutes, title: cleanTitle(raw) }; }
   // cada semana: «inglés todos los martes a las 19», «gym cada lunes y jueves de 18 a 19:30»
+  // «café 15 min todas las mañanas», «meditar 10 min cada noche» → hábito
+  if ((m = t.match(/\b(todas las|cada)\s+(mananas|manana|tardes|tarde|noches|noche)\b/)) || /\b(cada dia|todos los dias|a diario)\b/.test(t) && !/a las \d|\d[:h.]\d{2}/.test(t)) {
+    const w = m ? (m[2].startsWith('man') ? 'morning' : m[2].startsWith('tard') ? 'evening' : 'night') : null; const atM = t.match(/a las (\d{1,2})(?:[:h.](\d{2}))?/);
+    return { kind: 'habit', title: cleanTitle(raw.replace(/\b(todas las|cada)\s+(mañanas|mañana|tardes|tarde|noches|noche)\b/i, '').replace(/\b(cada día|todos los días|a diario)\b/i, '')) || 'Hábito', minutes: minutes || 15, when: w, at: atM ? `${String(atM[1]).padStart(2, '0')}:${atM[2] || '00'}` : null };
+  }
+  // «recado a las 17 toda la semana», «inglés a las 19 del 5 al 9 de febrero»
+  { const wk = /\b(toda la semana|esta semana entera|esta semana todos los dias|toda esta semana)\b/.test(t); const rg2 = t.match(new RegExp('\\bdel (\\d{1,2}) al (\\d{1,2})(?: de ' + MRE + ')?'));
+    if ((wk || rg2) && !/^viaje/.test(t)) { if (!time) return { kind: 'error', msg: '¿A qué hora? «… a las 17 toda la semana».' };
+      let from = today, to = addDays(mondayOf(today), 6);
+      if (rg2) { const y0 = Number(today.slice(0, 4)); const mi = rg2[3] ? mIdx(rg2[3]) + 1 : Number(today.slice(5, 7)); from = realDate(y0, mi, Number(rg2[1])); to = realDate(y0, mi, Number(rg2[2])); if (!from || !to || to < from) return { kind: 'error', msg: 'Esas fechas no cuadran.' }; if (to < today) { from = realDate(y0 + 1, mi, Number(rg2[1])); to = realDate(y0 + 1, mi, Number(rg2[2])); } }
+      const ti = cleanTitle(raw.replace(/\b(toda la semana|esta semana entera|esta semana todos los días|toda esta semana)\b/i, '').replace(/\bdel \d{1,2} al \d{1,2}( de \w+)?/i, '')) || 'Plan';
+      return { kind: 'recurring', title: ti, days: [1, 2, 3, 4, 5, 6, 7].filter(d => !/laborables|entre semana/.test(t) || d <= 5), start: time, end: end || fmt(hm(time) + (minutes || 60)), from, to }; } }
   if (/\b(todos los|todas las|cada)\s+(lunes|martes|miercoles|jueves|viernes|sabado|domingo|dia|dias)/.test(t)) {
     const days = /\b(todos los|cada) dias?\b/.test(t) ? [1, 2, 3, 4, 5, 6, 7] : DOWN.map((d, i) => new RegExp('\\b' + d + '\\b').test(t) ? i + 1 : 0).filter(Boolean);
     if (!time) return { kind: 'error', msg: '¿A qué hora? «… todos los martes a las 19».' };
@@ -936,7 +954,8 @@ export function applyCapture(s, x, date) {
   if (x.kind === 'event' && (s.extraBlocks?.[x.date] || []).some(b => norm(b.title) === norm(x.title) && b.start === x.start)) return `${x.title} ya estaba apuntado.`;
   if (x.kind === 'event') { s.extraBlocks ??= {}; (s.extraBlocks[x.date] ??= []).push({ id: 'cap:' + uid(), kind: 'fixed', title: x.title, start: x.start, minutes: x.minutes }); return `${x.title}: ${prettyDate(x.date, { dow: true })} a las ${x.start}.`; }
   if (x.kind === 'recurring' && (s.recurring || []).some(r => !s.deleted?.[r.id] && norm(r.title) === norm(x.title) && r.start === x.start && String(r.days) === String(x.days))) return `${x.title} ya está en tu semana.`;
-  if (x.kind === 'recurring') { s.recurring ??= []; s.recurring.push({ id: uid(), title: x.title, days: x.days, start: x.start, end: x.end, faction: null, critical: false }); return `${x.title}: cada ${x.days.length === 7 ? 'día' : x.days.map(d => DOWS[d - 1].toLowerCase()).join(', ')} de ${x.start} a ${x.end}.`; }
+  if (x.kind === 'habit') { s.habits ??= []; if (s.habits.some(h => norm(h.title) === norm(x.title))) return `${x.title} ya es un hábito.`; s.habits.push({ id: uid(), title: x.title, minutes: x.minutes, when: x.when === 'night' ? 'night' : x.when || undefined, at: x.at || undefined, faction: null, critical: false }); if (s.modules?.habits) s.modules.habits.on = true; return `Nuevo hábito: ${x.title}, ${x.minutes} min${x.at ? ' a las ' + x.at : x.when === 'morning' ? ' por la mañana' : x.when === 'evening' ? ' por la tarde' : x.when === 'night' ? ' antes de dormir' : ' cada día'}.`; }
+  if (x.kind === 'recurring') { s.recurring ??= []; s.recurring.push({ id: uid(), title: x.title, days: x.days, start: x.start, end: x.end, from: x.from || undefined, to: x.to || undefined, faction: null, critical: false }); if (x.to) return `${x.title}: a las ${x.start}, del ${prettyDate(x.from, { dow: false })} al ${prettyDate(x.to, { dow: false })}.`; return `${x.title}: cada ${x.days.length === 7 ? 'día' : x.days.map(d => DOWS[d - 1].toLowerCase()).join(', ')} de ${x.start} a ${x.end}.`; }
   if (x.kind === 'trip') { s.trips ??= []; s.trips.push({ id: uid(), dest: x.dest, from: x.from, to: x.to, packing: (s.packingTemplate || []).map(t => ({ id: uid(), t, done: false })), routineId: null }); return `Viaje a ${x.dest} del ${prettyDate(x.from, { dow: false })} al ${prettyDate(x.to, { dow: false })}. Modo viaje esos días.`; }
   if (x.kind === 'party') { s.log ??= {}; (s.log[date] ??= { blocks: {} }).party = true; return 'Apuntado: noche fuera. Mañana, modo post-fiesta.'; }
   if (x.kind === 'meeting') { s.meetings ??= []; const lbl = { reunion: 'Reunión', entrevista: 'Entrevista', llamada: 'Llamada' }[x.mkind]; s.meetings.push({ id: uid(), kind: x.mkind, title: x.title, with: x.with, date: x.date, start: x.time || '10:00', minutes: x.minutes || (x.mkind === 'llamada' ? 30 : 60) }); return `${lbl}${x.with ? ' con ' + x.with : ''} el ${prettyDate(x.date)}${x.time ? ' a las ' + x.time : ' (pon la hora en Agenda)'}. ${x.mkind === 'entrevista' ? 'Te reservo preparación el día antes.' : 'Al acabar te pregunto si hay algo nuevo.'}`; }

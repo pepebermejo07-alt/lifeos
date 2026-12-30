@@ -185,6 +185,13 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Lo importante de hoy**: por la mañana, «Si solo haces una cosa hoy» → elige una. O abre un bloque → «Hacerlo lo importante». Sale marcado en el plan y arriba en Hoy.
 - **Mover sin rehacer el plan**: abre un bloque → «Más tarde» (al siguiente hueco libre), «A otra hora» o, en tareas, «Mañana». «Donde estaba» lo devuelve. Los avisos siguen la nueva hora.
 
+## 7b8. Tu rutina de gym y hábitos a tu manera
+
+- **Pegar la rutina**: Salud → Entreno → «Pegar mi rutina». Escribe cada día y debajo sus ejercicios («Lunes: espalda y bíceps», «Martes y viernes: pecho y tríceps», «Miércoles: descanso»). Crea las rutinas y te las pone en esos días.
+- **Hora del gym**: en Entreno, «Prefiero entrenar» (mañana o tarde) o una hora fija.
+- **Hábitos con su momento**: al crear o editar un hábito, «Cuándo» (donde encaje, por la mañana, por la tarde) o una hora fija.
+- **Escribiéndolo**: «café 15 min todas las mañanas», «meditar 10 min cada noche», «recado a las 17 toda la semana», «inglés a las 19 del 5 al 9 de febrero».
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
