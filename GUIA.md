@@ -172,6 +172,14 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Curso nuevo (septiembre)**: Ajustes → Horario → «Nuevo cuatrimestre o curso», con sus fechas y clases. O «Duplicar para otro cuatrimestre» desde uno que ya tengas.
 - **Hábitos que no fallan nunca**: Ajustes → Hábitos → Editar → «También en exámenes y días cargados».
 
+## 7b6. Calendario oficial 2027
+
+- Festivos de la Comunidad de Madrid (Decreto 82/2026, BOCM 1-10-2026) y los dos locales de la ciudad (San Isidro, 15 de mayo; La Almudena, 9 de noviembre).
+- Calendario académico de Comillas 2026-27: vacaciones de Navidad y Semana Santa, exámenes, 15 de febrero y 30 de abril sin clase, inicio del curso 2027-28 el 1 de septiembre.
+- Santos y fechas señaladas (no festivos): Ceniza, Ramos, Resurrección, San Juan, San Ignacio, etc.
+- Los festivos quitan las clases y el día pasa a modo libre. Se ven en Hoy, en la tira de días, al planificar el domingo y en Semana → Festivos y fechas.
+- Ajustes → Calendario oficial para apagar cada parte.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

@@ -556,3 +556,15 @@ html[data-phase="night"] { --sky1: #2C5AA0; --sky2: #12808A; --sky3: #2A3F66; }
 .clsl { display: grid; gap: 8px; } .clsrow { display: grid; grid-template-columns: 62px 1fr 1fr 32px; grid-template-areas: "d s e x" "n n r r"; gap: 6px; padding: 8px 0; border-bottom: .5px solid var(--sep); }
 .clsrow [name=cd] { grid-area: d; } .clsrow [name=cs] { grid-area: s; } .clsrow [name=ce] { grid-area: e; } .clsrow [name=cn] { grid-area: n; } .clsrow [name=cr] { grid-area: r; } .clsrow .gidel { grid-area: x; align-self: center; }
 .clsrow .field { padding: 10px; font-size: 16px; }
+.ofrib { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 2px 12px; } .ofrib:empty { display: none; }
+.ofh, .ofu, .ofs { font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; }
+.ofh { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); } .ofu { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); } .ofs { background: var(--fill3); color: var(--label2); font-weight: 500; }
+.sday b.hol { color: var(--red); } .sday.today b.hol { color: inherit; } .tag.hol { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+/* escala de ánimo y energía sin caras: un punto que crece y se colorea */
+.moods button { filter: none; opacity: 1; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--label3); }
+.moods button i { width: calc(10px + var(--k) * 3px); height: calc(10px + var(--k) * 3px); border-radius: 50%; background: color-mix(in srgb, var(--accent) calc(25% + var(--k) * 18%), var(--fill2)); transition: transform .25s var(--ease); }
+.moods button i.en { border-radius: 4px; width: 8px; height: calc(8px + var(--k) * 4px); background: color-mix(in srgb, var(--green) calc(25% + var(--k) * 18%), var(--fill2)); }
+.moods button span { line-height: 1; } .moods button.on { color: var(--label); font-weight: 600; transform: none; } .moods button.on i { transform: scale(1.25); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.moods.big button { height: 60px; font-size: 12px; }
+.item .node span { color: var(--c); padding-top: 9px; } .item .node span svg { display: block; } .item.done .node span, .item.passive .node span { color: var(--label3); }
+.pe { color: var(--accent); }

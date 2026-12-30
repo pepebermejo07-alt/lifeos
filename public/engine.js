@@ -75,6 +75,7 @@ export function dayInfo(s, date) {
 }
 export function activeTerm(s, date) {
   if (!mod(s, 'study')) return null;
+  const o = officialDay(s, date); if (o?.holiday || o?.uni) return null;
   return (s.schedule?.terms || []).find(t => date >= t.from && date <= t.to && !(t.breaks || []).some(b => date >= b.from && date <= b.to)) || null;
 }
 export function examSoon(s, date) {
@@ -178,6 +179,40 @@ function whoopToday(ctx, date) {
   const w = whoopOf(ctx); if (!w) return {};
   return { recovery: w.recovery?.date === date ? w.recovery : null, sleep: w.sleep?.date === date ? w.sleep : null };
 }
+// ───────────────────────── calendario oficial (Madrid y Comillas) ─────────────────────────
+// Fuentes: Decreto 82/2026 (BOCM 1-10-2026), festivos locales del Ayuntamiento de Madrid y calendario académico Comillas 2026-27 (modificado el 30-11-2026)
+export const OFFICIAL = {
+  2027: {
+    holidays: [
+      ['2027-01-01', 'Año Nuevo', 'nacional'], ['2027-01-06', 'Reyes', 'nacional'], ['2027-03-19', 'San José', 'regional'], ['2027-03-25', 'Jueves Santo', 'regional'],
+      ['2027-03-26', 'Viernes Santo', 'nacional'], ['2027-05-01', 'Fiesta del Trabajo', 'nacional'], ['2027-05-15', 'San Isidro', 'local'], ['2027-08-16', 'Asunción (trasladada)', 'nacional'],
+      ['2027-10-12', 'Fiesta Nacional de España', 'nacional'], ['2027-11-01', 'Todos los Santos', 'nacional'], ['2027-11-09', 'La Almudena', 'local'], ['2027-12-06', 'Día de la Constitución', 'nacional'],
+      ['2027-12-08', 'Inmaculada Concepción', 'nacional'], ['2027-12-25', 'Navidad', 'nacional']],
+    // Comillas Madrid: días sin clase además de los festivos
+    uni: [
+      ['2027-01-01', '2027-01-07', 'Vacaciones de Navidad'], ['2027-01-08', '2027-01-15', 'Exámenes del 1er cuatrimestre'], ['2027-02-15', '2027-02-15', 'No lectivo (Comillas)'],
+      ['2027-03-22', '2027-03-29', 'Semana Santa'], ['2027-04-30', '2027-04-30', 'No lectivo (Comillas)'], ['2027-05-03', '2027-05-21', 'Exámenes · convocatoria ordinaria'],
+      ['2027-06-10', '2027-06-30', 'Exámenes · convocatoria extraordinaria'], ['2027-07-23', '2027-08-31', 'Vacaciones de verano']],
+    uniMarks: [['2027-01-28', 'Día de la Comunidad Universitaria'], ['2027-09-01', 'Empiezan las clases del curso 2027-28']],
+    // Santos y fechas señaladas (no son festivos)
+    saints: [['2027-01-17', 'San Antonio Abad'], ['2027-01-28', 'Santo Tomás de Aquino'], ['2027-02-02', 'La Candelaria'], ['2027-02-03', 'San Blas'], ['2027-02-10', 'Miércoles de Ceniza'],
+      ['2027-02-14', 'San Valentín'], ['2027-03-19', 'Día del Padre'], ['2027-03-21', 'Domingo de Ramos'], ['2027-03-28', 'Domingo de Resurrección'], ['2027-04-23', 'San Jorge · Día del Libro'],
+      ['2027-05-02', 'Día de la Comunidad de Madrid · Día de la Madre'], ['2027-05-16', 'Pentecostés'], ['2027-05-27', 'Corpus Christi'], ['2027-06-24', 'San Juan'], ['2027-06-29', 'San Pedro y San Pablo'],
+      ['2027-07-25', 'Santiago Apóstol'], ['2027-07-31', 'San Ignacio de Loyola'], ['2027-08-15', 'La Asunción'], ['2027-08-10', 'San Lorenzo'], ['2027-11-02', 'Difuntos'],
+      ['2027-12-03', 'San Francisco Javier'], ['2027-12-24', 'Nochebuena'], ['2027-12-28', 'Santos Inocentes'], ['2027-12-31', 'Nochevieja']],
+  },
+};
+export function officialDay(s, date) {
+  const C = OFFICIAL[Number(date.slice(0, 4))]; const set = s.settings?.official || {}; if (!C || set.on === false) return null;
+  const h = C.holidays.find(x => x[0] === date && (x[2] !== 'local' || set.local !== false));
+  const u = set.uni !== false ? C.uni.find(x => date >= x[0] && date <= x[1]) : null; const um = set.uni !== false ? C.uniMarks.find(x => x[0] === date) : null;
+  const st = set.saints !== false ? C.saints.filter(x => x[0] === date).map(x => x[1]) : [];
+  if (!h && !u && !um && !st.length) return null;
+  return { holiday: h ? { name: h[1], scope: h[2] } : null, uni: u ? { name: u[2] } : null, mark: um ? um[1] : null, saints: st };
+}
+const term0 = (s, date) => (s.schedule?.terms || []).some(t => date >= t.from && date <= t.to);
+export function officialList(s, from, to) { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) { const o = officialDay(s, d); if (o) out.push({ date: d, ...o }); } return out; }
+
 export function dayMode(s, date, ctx = {}) {
   const o = s.overrides?.[date]?.mode; if (o) return o;
   if (tripOn(s, date)) return 'viaje';
@@ -185,7 +220,7 @@ export function dayMode(s, date, ctx = {}) {
   if (dayInfo(s, addDays(date, -1)).party) return 'postfiesta';
   const { sleep } = whoopToday(ctx, date);
   if (sleep?.startMin >= 180 && sleep.startMin < 600) return 'postfiesta';
-  if (isoDow(date) >= 6) return 'finde';
+  if (isoDow(date) >= 6 || officialDay(s, date)?.holiday) return 'finde';
   return activeTerm(s, date) ? 'normal' : 'vacaciones';
 }
 
@@ -505,7 +540,7 @@ export function buildDay(s, date, ctx = {}) {
   blocks.sort((a, b) => a.start - b.start || a.end - b.end);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
   const shown = blocks.filter(b => !b.ghost); const SN = W && sleepOn(s, nextDate);
-  return { date, mode, wake, bed: SN ? bed : null, nextWake: SN ? nextWake : null, blocks: shown, notes, recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date), _all: blocks };
+  return { date, mode, wake, bed: SN ? bed : null, nextWake: SN ? nextWake : null, blocks: shown, notes, official: officialDay(s, date), recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date), _all: blocks };
   return { date, mode, wake, bed: W ? bed : null, nextWake: W ? nextWake : null, blocks, notes, recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date) };
 }
 
@@ -612,7 +647,7 @@ const LINES = {
     commute: ['Hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'], missed: ['«{t}» sigue pendiente.'], final: ['«{t}» pendiente: el móvil se bloqueará si no lo resuelves.'],
   },
   amable: {
-    wake: ['Buenos días ☀️'], gym: ['{t} cuando puedas.'], run: ['{t}.'], workout: ['{t}.'], core: ['{t}.'], study: ['{t}.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'],
+    wake: ['Buenos días.'], gym: ['{t} cuando puedas.'], run: ['{t}.'], workout: ['{t}.'], core: ['{t}.'], study: ['{t}.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'],
     meal: ['{t}{d}.'], close: ['¿Repasamos el día?'], plan: ['¿Planificamos la semana?'], commute: ['Es hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'],
     missed: ['Recuerda marcar «{t}».'], final: ['«{t}» sigue pendiente.'],
   },
@@ -1264,12 +1299,12 @@ export function insights(s, date, ctx = {}) {
 // Planes que añades tú (nada viene puesto). Cada uno mete bloques en tu día y se adapta a lo que haces.
 // s.programs = [{ id, type, title, active, start, faction, critical, config, items }]
 export const PROGRAM_TYPES = {
-  run: { name: 'Plan de carrera', icon: '🏃', what: 'Elige objetivo y días; ajusta cada semana a tus carreras y a tu recuperación de Whoop.' },
-  read: { name: 'Reto de lectura', icon: '📖', what: 'Un libro con fecha (o uno al mes): te reparte páginas o capítulos por día.' },
-  write: { name: 'Publicar cada semana', icon: '✍️', what: 'Un artículo, post o vídeo cada semana: reparte las sesiones antes del día de publicar.' },
-  fast: { name: 'Ayuno', icon: '🌙', what: 'Sin cena o ventana de comidas: quita esas comidas del plan y apunta si te lo saltas.' },
-  srs: { name: 'Repaso espaciado', icon: '🔁', what: 'Añade temas al estudiarlos y te los repasa a 1, 3, 7, 16 y 35 días.' },
-  people: { name: 'Personas', icon: '💬', what: 'Gente con la que quieres hablar cada X días: te lo recuerda al que más toca.' },
+  run: { name: 'Plan de carrera', icon: 'run', what: 'Elige objetivo y días; ajusta cada semana a tus carreras y a tu recuperación de Whoop.' },
+  read: { name: 'Reto de lectura', icon: 'book', what: 'Un libro con fecha (o uno al mes): te reparte páginas o capítulos por día.' },
+  write: { name: 'Publicar cada semana', icon: 'pen', what: 'Un artículo, post o vídeo cada semana: reparte las sesiones antes del día de publicar.' },
+  fast: { name: 'Ayuno', icon: 'bowl', what: 'Sin cena o ventana de comidas: quita esas comidas del plan y apunta si te lo saltas.' },
+  srs: { name: 'Repaso espaciado', icon: 'repeat', what: 'Añade temas al estudiarlos y te los repasa a 1, 3, 7, 16 y 35 días.' },
+  people: { name: 'Personas', icon: 'chat', what: 'Gente con la que quieres hablar cada X días: te lo recuerda al que más toca.' },
 };
 export const programsOf = (s, date) => (s.programs || []).filter(p => p.active !== false && !s.deleted?.[p.id] && (!p.start || !date || date >= p.start) && (!p.end || !date || date <= p.end));
 const pStatus = (s, d, id) => s.log?.[d]?.blocks?.[id]?.status || null;
