@@ -36,8 +36,8 @@ async function pushState(retry = 0) {
   if (!S) return;
   try {
     const r = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: UID, state: S, base: serverVer }) });
-    if (r.status === 409 && retry < 2) { const { state: remote } = await r.json(); S = E.mergeStates(remote, S); S.updatedAt = Date.now(); setVer(remote.updatedAt); localStorage.setItem(LS, JSON.stringify(S)); draw(); return pushState(retry + 1); }
-    if (r.ok) { setVer(S.updatedAt); SERVER.online = true; } else SERVER.online = false;
+    if (r.status === 409 && retry < 2) { const { state: remote, guarded } = await r.json(); if (guarded) { S = remote; setVer(remote.updatedAt); localStorage.setItem(LS, JSON.stringify(S)); draw(); toast('Recuperados tus datos del servidor'); return; } S = E.mergeStates(remote, S); S.updatedAt = Date.now(); setVer(remote.updatedAt); localStorage.setItem(LS, JSON.stringify(S)); draw(); return pushState(retry + 1); }
+    if (r.ok) { setVer(S.updatedAt); SERVER.online = true; if (S.restoreOf) { delete S.restoreOf; localStorage.setItem(LS, JSON.stringify(S)); } } else SERVER.online = false;
   } catch { SERVER.online = false; }
 }
 const tomb = (id) => { S.deleted ??= {}; S.deleted[id] = Date.now(); };
@@ -57,7 +57,9 @@ async function pullState() {
 function migrate() {
   if (S?.profile && !S.m_nc) { S.m_nc = true; S.profile.commuteMin = 0; if (S.training) S.training.gymTravel = 0; }
   if (S?.version === 2 && S.appearance?.today && !S.appearance.today.some(c => c.id === 'panel')) { S.appearance.today.unshift({ id: 'panel', on: true }); const r = S.appearance.today.find(c => c.id === 'rings'); if (r) r.on = false; }
-  if (S && S.version !== 2) {
+  // Solo la primerísima versión (sin número) se rehace, y antes se guarda una copia. Versiones nuevas nunca borran nada.
+  if (S && !S.version) {
+    try { localStorage.setItem(LS + ':backup-v1', JSON.stringify(S)); } catch { }
     const name = S.profile?.name || '';
     S = E.blankState({ name, tz: S.profile?.tz || 'Europe/Madrid', start: '2027-01-03' });
     save(false);
@@ -619,7 +621,7 @@ function viewAjustes() {
     ${li(I.cal, '#FF3B30', 'Calendario (.ics)', bind('calendar.icsUrl', 'url', 'placeholder="webcal://…"'))}<div class="li"><div class="grow sub">${(S.calendar?.events || []).length} eventos importados</div><button class="btn sm" data-a="ics">Importar</button></div>
     ${li(I.spark, '#BF5AF2', `IA para fotos de comida<div class="sub">${SERVER.ai ? 'Activada' : 'Añade ANTHROPIC_API_KEY en Vercel y vuelve a publicar'}</div>`, '')}</div>`;
   h += `<div class="section">Datos</div><div class="list">${li(I.data, '#8E8E93', `Tu ID<div class="sub" style="font-family:ui-monospace,monospace">${UID}</div>`, `<button class="btn sm" data-a="copy" data-v="${UID}">Copiar</button>`)}
-    ${li(I.link, '#8E8E93', 'Vincular otro dispositivo', `<button class="btn sm" data-a="link">Usar ID</button>`)}${li(I.data, '#8E8E93', 'Exportar copia', `<button class="btn sm" data-a="export">Exportar</button>`)}${li(I.data, '#8E8E93', 'Importar copia', `<button class="btn sm" data-a="import">Importar</button>`)}
+    ${li(I.link, '#8E8E93', 'Vincular otro dispositivo', `<button class="btn sm" data-a="link">Usar ID</button>`)}${li(I.data, '#8E8E93', 'Exportar copia', `<button class="btn sm" data-a="export">Exportar</button>`)}${li(I.data, '#8E8E93', 'Importar copia', `<button class="btn sm" data-a="import">Importar</button>`)}${li(I.data, '#34C759', 'Copias automáticas<div class="sub">Una al día en tu servidor, 60 días. Las actualizaciones de la app no tocan tus datos.</div>', `<button class="btn sm" data-a="backups">Ver</button>`)}
     ${li(I.flag, '#5E5CE6', 'Asistente de inicio', `<button class="btn sm" data-a="setup-open">Abrir</button>`)}${li(I.spark, '#5E5CE6', `Nueva edición<div class="sub">Cerrar LifeOS ${String(ED()).slice(2)} y empezar ${String(ED() + 1).slice(2)}</div>`, `<button class="btn sm" data-a="edition">Empezar</button>`)}
     ${li(I.data, '#FF3B30', 'Empezar de cero', `<button class="btn sm danger" data-a="reset">Borrar</button>`)}</div>
     <div class="tiny center" style="margin-top:18px">LifeOS ${String(ED()).slice(2)} · tuyo, en tu servidor · ${SERVER.online ? 'sincronizado' : 'sin conexión'}</div>`;
@@ -1859,8 +1861,10 @@ document.addEventListener('click', async (ev) => {
     case 'copy': navigator.clipboard?.writeText(v); toast('Copiado'); break;
     case 'link': { const x = prompt('ID del otro dispositivo'); if (x && /^[a-z0-9]{16,64}$/.test(x.trim())) { localStorage.setItem(LS + ':uid', x.trim()); localStorage.removeItem(LS); location.href = '/?u=' + x.trim(); } break; }
     case 'export': { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `lifeos-${n.date}.json`; l.click(); break; }
-    case 'import': { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json'; inp.onchange = async () => { S = JSON.parse(await inp.files[0].text()); save(); toast('Copia importada'); }; inp.click(); break; }
-    case 'reset': if (confirm('¿Borrar todo y empezar de cero?')) { S = E.blankState({ start: null }); save(false); go('setup'); } break;
+    case 'import': { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json'; inp.onchange = async () => { try { const x = JSON.parse(await inp.files[0].text()); if (!x?.profile) throw new Error('No es una copia de LifeOS'); if (!confirm('¿Sustituir tus datos actuales por esta copia? Antes guardo una copia de los de ahora.')) return; try { localStorage.setItem(LS + ':before-import', JSON.stringify(S)); } catch { } S = { ...x, updatedAt: Date.now(), restoreOf: 'import' }; save(); toast('Copia importada'); } catch (e) { toast(e.message.slice(0, 60)); } }; inp.click(); break; }
+    case 'backups': backupsSheet(); break;
+    case 'bk-restore': { if (!confirm(`¿Volver a como estaba el ${E.prettyDate(v, { dow: false })}? Lo de ahora queda guardado en la copia de hoy.`)) break; try { const r = await api(`state?u=${UID}&backup=${v}`); S = { ...r.state, updatedAt: Date.now(), restoreOf: v }; closeSheet(); save(); toast('Restaurado'); } catch (e) { toast('No se pudo: ' + e.message.slice(0, 40)); } break; }
+    case 'reset': if (confirm('¿Borrar todo y empezar de cero? Queda una copia automática de hoy por si te arrepientes.')) { S = { ...E.blankState({ start: null }), restoreOf: 'reset' }; save(false); go('setup'); } break;
     case 'edition': editionSheet(); break;
     case 'setup-open': S.setupStep = 1; save(false); go('setup'); break;
     case 'close-mood': { E.setMood(S, n.date, Number(v)); save(false); draw(); break; }
@@ -2165,7 +2169,7 @@ function sheetSubmit(kind, data, f) {
     const mb = plan(n.date).blocks.find(b => b.kind === 'meal' && b.checkable && b.title === data.meal && !E.isDoneLike(b.status)); if (mb) setStatus(n.date, mb.id, 'done'); toast('Comida guardada'); }
   if (kind === 'dmeal') { const m = { id: id || E.uid(), name: data.name, time: data.time, minutes: Number(data.minutes) || 30, plan: data.plan }; if (id) S.nutrition.meals = S.nutrition.meals.map(x => x.id === id ? m : x); else S.nutrition.meals.push(m); S.nutrition.meals.sort((a, b) => (a.time || '').localeCompare(b.time || '')); }
   if (kind === 'fixed') { const v = PL.draft.days[f.dataset.d]; (v.fixed ??= []).push({ id: E.uid(), title: data.title, start: data.start, end: data.end }); closeSheet(); draw(); return; }
-  if (kind === 'edition') { const y = ED(); S.archive ??= {}; S.archive[y] = { closedAt: n.date, goals: (S.goals || []).map(g => ({ ...g, final: E.goalProgress(S, g, n.date) })), reviews: S.reviews }; S.goals = []; S.edition = y + 1; S.setupDone = false; S.setupStep = 6; S.settings.startDate = null; closeSheet(); save(false); go('setup'); return; }
+  if (kind === 'edition') { const y = ED(); S.archive ??= {}; S.archive[y] = { closedAt: n.date, goals: (S.goals || []).map(g => ({ ...g, final: E.goalProgress(S, g, n.date) })), reviews: S.reviews }; S.goals = []; S.edition = y + 1; S.setupDone = false; S.setupStep = 6; S.settings.startDate = null; S.restoreOf = 'edition'; closeSheet(); save(false); go('setup'); return; }
   closeSheet(); save();
 }
 function addBlockToday(b) { const d = now().date; S.extraBlocks ??= {}; (S.extraBlocks[d] ??= []).push(b); save(); toast('Añadido a hoy'); }
@@ -2183,6 +2187,12 @@ async function compress(file, max = 1024) {
   const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
   const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82).split(',')[1];
+}
+async function backupsSheet() {
+  const sh = sheet(`<h3>Copias automáticas</h3><div class="sub">Cada día se guarda cómo estaba todo. Si algo se rompe o borras algo sin querer, vuelves a ese día.</div><div class="list" id="bkl" style="margin-top:14px"><div class="li"><div class="grow sub">Cargando…</div></div></div>`);
+  try { const r = await api(`state?u=${UID}&backups=1`); const L = r.backups || [];
+    sh.querySelector('#bkl').innerHTML = L.length ? L.slice(0, 30).map(b => `<div class="li"><div class="grow"><div>${E.prettyDate(b.date)}</div><div class="sub">${Math.max(1, Math.round(b.size / 1024))} KB</div></div><button class="btn sm" data-a="bk-restore" data-v="${b.date}">Volver aquí</button></div>`).join('') : `<div class="li"><div class="grow sub">La primera se hace hoy, en cuanto guardes algo.</div></div>`; }
+  catch { sh.querySelector('#bkl').innerHTML = `<div class="li"><div class="grow sub">Sin conexión con el servidor.</div></div>`; }
 }
 function devName() { const ua = navigator.userAgent; return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Mac/.test(ua) ? 'Mac' : 'dispositivo'; }
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
