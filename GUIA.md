@@ -165,6 +165,13 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Trayectos**: no hay ninguno salvo que pongas minutos en Ajustes. Las comidas solo aparecen si usas Nutrición.
 - **Hoy**: «Elegir qué ver aquí», al final de Hoy, para dejar solo lo que mires cada día.
 
+## 7b5. Cambios de horario y hábitos de todos los días
+
+- **Un día suelto**: abre la clase en Hoy → «Hoy no hay» o «Cambia de hora». O escríbelo: «hoy no hay clase de Legal English», «el martes no hay clases», «la clase de Técnicas de hoy pasa a las 12». Solo cambia ese día.
+- **Cambio para todo el cuatrimestre**: Ajustes → Horario → toca el cuatrimestre y edita las clases.
+- **Curso nuevo (septiembre)**: Ajustes → Horario → «Nuevo cuatrimestre o curso», con sus fechas y clases. O «Duplicar para otro cuatrimestre» desde uno que ya tengas.
+- **Hábitos que no fallan nunca**: Ajustes → Hábitos → Editar → «También en exámenes y días cargados».
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

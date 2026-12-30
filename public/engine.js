@@ -300,8 +300,10 @@ export function buildDay(s, date, ctx = {}) {
 
   // 1) bloques fijos
   const fixed = [];
-  if (term) for (const c of term.blocks.filter(b => b.dow === dow))
-    fixed.push({ id: `class:${c.subject}:${c.start}`, kind: 'class', start: hm(c.start), end: hm(c.end), title: c.subject, detail: c.room || '', faction: mf(s, 'study'), checkable: false, place: 'uni' });
+  const CC = s.classChanges?.[date] || {};
+  if (term && !CC._all) for (const c of term.blocks.filter(b => b.dow === dow)) { const cid = `class:${c.subject}:${c.start}`; const ch = CC[cid]; if (ch?.off) continue;
+    fixed.push({ id: cid, kind: 'class', start: hm(ch?.start || c.start), end: hm(ch?.end || c.end), title: c.subject, detail: [ch ? 'Cambio de hoy' : '', ch?.room || c.room || ''].filter(Boolean).join(' · '), faction: mf(s, 'study'), checkable: false, place: 'uni', changed: !!ch }); }
+  for (const x of CC._extra || []) fixed.push({ id: `class:x:${x.id}`, kind: 'class', start: hm(x.start), end: hm(x.end), title: x.subject, detail: ['Clase extra', x.room].filter(Boolean).join(' · '), faction: mf(s, 'study'), checkable: false, place: 'uni', changed: true });
   if (mode !== 'viaje') for (const r of s.recurring || []) {
     if (!r.days?.includes(dow) || (r.from && date < r.from) || (r.to && date > r.to)) continue;
     const st = hm(r.start), en = hm(r.end);
@@ -814,6 +816,19 @@ export function parseCapture(text, s, today) {
     if (from > to) from = realDate(Number(to.slice(0, 4)) - (mF > mT ? 1 : 0), mF + 1, Number(m[2]));
     const dest = raw.match(/^viaje\s+a\s+(.+?)\s+del?\s+\d/i)[1]; return { kind: 'trip', dest: cap1(dest), from, to };
   }
+  if (/\bno hay clases?\b|\bse cancela|\bsin clases?\b|\b(clase|clases) (cancelada|suspendida)/.test(t) || /\b(clase|clases)\b.*\b(pasa|cambia|se mueve|es)\b.*\b(a las|de \d)/.test(t)) {
+    const dd = findDate(t, today); if (dd === 'bad') return { kind: 'error', msg: 'Esa fecha no existe.' }; const day = dd || today; const term = activeTerm(s, day);
+    if (!term) return { kind: 'error', msg: `Ese día no tienes clases en tu horario (${prettyDate(day, { dow: false })}).` };
+    const list = term.blocks.filter(b => b.dow === isoDow(day)); const hit = list.find(b => t.includes(norm(b.subject)) || norm(b.subject).split(/\s+/).filter(w => w.length > 4).some(w => t.includes(w)));
+    const off = /\bno hay|\bse cancela|\bsin clase|cancelada|suspendida/.test(t);
+    if (off) return hit ? { kind: 'classChange', date: day, cid: `class:${hit.subject}:${hit.start}`, off: true, label: `Sin ${hit.subject} el ${prettyDate(day, { dow: false })}` } : { kind: 'classChange', date: day, all: true, label: `Sin clases el ${prettyDate(day)}` };
+    if (!hit) return { kind: 'error', msg: `¿Qué clase? Ese día tienes ${list.map(b => b.subject).join(', ') || 'ninguna'}.` };
+    const tm2 = t.match(/(\d{1,2})(?:[:h.](\d{2}))?\s*(?:a|-|hasta)\s*(?:las\s+)?(\d{1,2})(?:[:h.](\d{2}))?/) || t.match(/a las (\d{1,2})(?:[:h.](\d{2}))?/);
+    if (!tm2) return { kind: 'error', msg: '¿A qué hora pasa? «… pasa a las 15».' };
+    const st = `${String(tm2[1]).padStart(2, '0')}:${tm2[2] || '00'}`; const len = hm(hit.end) - hm(hit.start); const en = tm2[3] ? `${String(tm2[3]).padStart(2, '0')}:${tm2[4] || '00'}` : fmt(hm(st) + len);
+    if (hm(st) > 1439 || hm(en) <= hm(st)) return { kind: 'error', msg: 'Esa hora no cuadra.' };
+    return { kind: 'classChange', date: day, cid: `class:${hit.subject}:${hit.start}`, start: st, end: en, label: `${hit.subject} el ${prettyDate(day, { dow: false })}: ${st}–${en}` };
+  }
   let type = 'tarea';
   if (/\b(examen|final)\b/.test(t)) type = 'examen'; else if (/\b(parcial|test|quiz|control)\b/.test(t)) type = 'parcial';
   else if (/\b(entrega|entregar|presentacion|ensayo)\b/.test(t)) type = 'entrega';
@@ -876,6 +891,7 @@ export function setBlock(s, date, id, status, extra = {}) {
 }
 export function applyCapture(s, x, date) {
   if (x.kind === 'none') return '';
+  if (x.kind === 'classChange') { s.classChanges ??= {}; const c = (s.classChanges[x.date] ??= {}); if (x.all) c._all = true; else c[x.cid] = x.off ? { off: true } : { start: x.start, end: x.end }; return `${x.label}. Solo ese día; el resto de semanas sigue igual.`; }
   if (x.kind === 'error') return x.msg;
   if (x.kind === 'event' && (s.extraBlocks?.[x.date] || []).some(b => norm(b.title) === norm(x.title) && b.start === x.start)) return `${x.title} ya estaba apuntado.`;
   if (x.kind === 'event') { s.extraBlocks ??= {}; (s.extraBlocks[x.date] ??= []).push({ id: 'cap:' + uid(), kind: 'fixed', title: x.title, start: x.start, minutes: x.minutes }); return `${x.title}: ${prettyDate(x.date, { dow: true })} a las ${x.start}.`; }

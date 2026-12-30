@@ -553,3 +553,6 @@ html[data-phase="night"] { --sky1: #2C5AA0; --sky2: #12808A; --sky3: #2A3F66; }
 .chip.err { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .card.pvcard { opacity: .8; display: block; } .pv { display: flex; gap: 12px; align-items: center; padding: 7px 0; font-size: 15px; } .pv + .pv { border-top: .5px solid var(--sep); }
 .pv .num { width: 44px; color: var(--label2); font-size: 14px; } .pvdot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.clsl { display: grid; gap: 8px; } .clsrow { display: grid; grid-template-columns: 62px 1fr 1fr 32px; grid-template-areas: "d s e x" "n n r r"; gap: 6px; padding: 8px 0; border-bottom: .5px solid var(--sep); }
+.clsrow [name=cd] { grid-area: d; } .clsrow [name=cs] { grid-area: s; } .clsrow [name=ce] { grid-area: e; } .clsrow [name=cn] { grid-area: n; } .clsrow [name=cr] { grid-area: r; } .clsrow .gidel { grid-area: x; align-self: center; }
+.clsrow .field { padding: 10px; font-size: 16px; }
