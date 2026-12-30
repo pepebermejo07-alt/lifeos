@@ -192,6 +192,14 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Hábitos con su momento**: al crear o editar un hábito, «Cuándo» (donde encaje, por la mañana, por la tarde) o una hora fija.
 - **Escribiéndolo**: «café 15 min todas las mañanas», «meditar 10 min cada noche», «recado a las 17 toda la semana», «inglés a las 19 del 5 al 9 de febrero».
 
+## 7b9. Lugares, trayectos y suplementos
+
+- **Lugares** (Ajustes → Lugares): nombre, dirección y lo que tardas en ir y en volver. Úsalos en un bloque fijo (voluntariado), en el cuatrimestre (dónde son las clases) y en Entreno (tu gimnasio). LifeOS pone la ida y la vuelta y no te mete nada encima. «Cómo llegar» abre Mapas.
+- Al escribir, «… a las 21:30 en Voluntariado» usa ese lugar.
+- **Duración del gym**: si la rutina no dice minutos, se calcula con tus series (4x8…), descansos y calentamiento, y se suma la ida y vuelta de tu gimnasio.
+- **Hábitos**: siempre dices cuánto duran. Si escribes «duolingo todos los días» sin minutos, te lo pregunta.
+- **Suplementos** (Salud → Cuerpo): qué, cuánto y cuándo (al levantarte, con una comida, antes o después del gym, antes de dormir o a una hora). Cada uno tiene su aviso y se marca. O escribe «creatina 5 g cada mañana».
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
