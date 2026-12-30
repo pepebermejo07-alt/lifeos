@@ -574,3 +574,5 @@ html[data-phase="night"] { --sky1: #2C5AA0; --sky2: #12808A; --sky3: #2A3F66; }
 .startc .stli { padding: 10px 0; border: 0; background: transparent; font: inherit; color: inherit; } .startc .stli + .stli { border-top: .5px solid var(--sep); }
 .sck { width: 22px; height: 22px; border-radius: 50%; border: 1.8px solid var(--label4, var(--fill2)); flex: none; display: grid; place-items: center; margin-right: 10px; color: var(--green); }
 .stli.ok .sck { border-color: var(--green); } .stli.ok .sck svg { width: 16px; height: 16px; } .stli.ok .grow { color: var(--label3); text-decoration: line-through; }
+.tag.hl { background: color-mix(in srgb, var(--yellow) 22%, transparent); color: color-mix(in srgb, var(--yellow) 60%, var(--label)); display: inline-flex; align-items: center; gap: 3px; } .tag.hl svg { width: 11px; height: 11px; }
+.item.hlrow .node span { box-shadow: 0 0 0 4px var(--card), 0 0 0 6px color-mix(in srgb, var(--yellow) 70%, transparent); }

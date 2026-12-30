@@ -180,6 +180,11 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - Los festivos quitan las clases y el día pasa a modo libre. Se ven en Hoy, en la tira de días, al planificar el domingo y en Semana → Festivos y fechas.
 - Ajustes → Calendario oficial para apagar cada parte.
 
+## 7b7. Lo importante y mover bloques
+
+- **Lo importante de hoy**: por la mañana, «Si solo haces una cosa hoy» → elige una. O abre un bloque → «Hacerlo lo importante». Sale marcado en el plan y arriba en Hoy.
+- **Mover sin rehacer el plan**: abre un bloque → «Más tarde» (al siguiente hueco libre), «A otra hora» o, en tareas, «Mañana». «Donde estaba» lo devuelve. Los avisos siguen la nueva hora.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

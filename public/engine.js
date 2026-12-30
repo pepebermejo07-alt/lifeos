@@ -538,6 +538,11 @@ export function buildDay(s, date, ctx = {}) {
   const has = (id) => blocks.some(b => b.id === id || b.id.startsWith(id));
   for (const nt of ad.notes) { const ok = { cardio: has('goal:cardio'), hiit: has('goal:hiit'), walk: has('goal:walk'), extra: has('comp:'), bed: !info.party && !!W, consistency: !!W }[nt.k] ?? true; if (ok) notes.push(nt.t); }
   blocks.sort((a, b) => a.start - b.start || a.end - b.end);
+  // movidos a mano desde el plan («Más tarde», «A las…»): conservan su duración
+  const MV = s.moves?.[date] || {};
+  for (const b of blocks) { const m = MV[b.id]; if (m?.start != null && b.kind !== 'class' && b.kind !== 'sleep') { const dur = b.end - b.start; b.start = m.start; b.end = m.start + dur; b.moved = true; } }
+  if (Object.keys(MV).length) blocks.sort((a, b) => a.start - b.start);
+  const HL = s.highlight?.[date]; for (const b of blocks) if (HL && b.id === HL) b.highlight = true;
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
   const shown = blocks.filter(b => !b.ghost); const SN = W && sleepOn(s, nextDate);
   return { date, mode, wake, bed: SN ? bed : null, nextWake: SN ? nextWake : null, blocks: shown, notes, official: officialDay(s, date), recovery, sleep, party: info.party, exam, load: info.load, unplaced, trip: tripOn(s, date), _all: blocks };
