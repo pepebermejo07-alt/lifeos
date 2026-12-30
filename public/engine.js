@@ -441,6 +441,15 @@ export function buildDay(s, date, ctx = {}) {
     flex({ id: `due:${t.id}`, kind: 'reminder', title: `Entrega hoy · ${t.subject || t.title}`, detail: t.title, faction: mf(s, 'study'), critical: true, taskId: t.id }, 5);
 
   const env = { red, yellow: !!recovery && !red && !green, green, exam, light, wake, taken: (a, b) => blocks.some(x => x.start < b && x.end > a) };
+  // hábitos con hora o «por la mañana»: van antes que el entreno para quedar donde los quieres
+  const habitPre = new Set();
+  if (mod(s, 'habits') && !parked('habits')) for (const h of s.habits || []) {
+    if (h.check || h.when === 'night' || !(h.at || h.when === 'morning')) continue; if (h.days && !h.days.includes(dow)) continue;
+    const boosted = ad.habits.has(h.id); if ((light || exam) && !h.critical && !h.always && !boosted) continue;
+    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }; const hd = h.minutes || 15;
+    const ok = h.at ? (flex(hb, hd, { minStart: hm(h.at), maxEnd: hm(h.at) + hd + 20 }) || flex(hb, hd, { minStart: hm(h.at) - 30, maxEnd: hm(h.at) + hd + 90 })) : flex(hb, hd, { maxEnd: 12 * 60 });
+    if (ok) habitPre.add(h.id);
+  }
   // entreno
   const Tm = mod(s, 'training'); const runP = !parked('training') ? programsOf(s, date).find(p => p.type === 'run') : null;
   if (Tm && !parked('training')) {
@@ -472,7 +481,7 @@ export function buildDay(s, date, ctx = {}) {
 
   // hábitos
   if (mod(s, 'habits') && !parked('habits')) for (const h of s.habits || []) {
-    if (h.check || h.when === 'night') continue;
+    if (h.check || h.when === 'night' || habitPre.has(h.id)) continue;
     if (h.days && !h.days.includes(dow)) continue;
     const boosted = ad.habits.has(h.id);
     if ((light || exam) && !h.critical && !h.always && !boosted) continue;
@@ -645,7 +654,7 @@ export function weekCompliance(s, date, ctx = {}) {
 // ───────────────────────── notificaciones ─────────────────────────
 const LINES = {
   exigente: {
-    wake: ['Arriba. Agua, luz y cama hecha.', 'Hora de levantarse. La primera hora decide el día.'],
+    wake: ['Arriba.', 'Hora de levantarse. La primera hora decide el día.'],
     gym: ['{t}. Sin negociar.', '{t}. Ve aunque no te apetezca.'], run: ['{t}. Zapatillas puestas ya.'], workout: ['{t}.'], core: ['{t}. 12 minutos en el suelo.'],
     study: ['{t}. Móvil boca abajo, 50 minutos.', '{t}. Las notas se ganan hoy.'], habit: ['{t}. Ahora, no luego.'], aptitud: ['{t}. Práctica deliberada.'], project: ['{t}. Avanza un paso.'],
     meal: ['{t}{d}.'], close: ['Cierre del día: marca lo hecho y apunta lo nuevo.'], plan: ['¿Cómo se presenta la semana? Planifícala ahora.'],
@@ -653,7 +662,7 @@ const LINES = {
     missed: ['No has marcado «{t}». Hazlo o justifícalo.'], final: ['Último aviso: «{t}». Se bloquea el móvil en breve.'],
   },
   mentor: {
-    wake: ['Buenos días. Agua, luz y a por el día.'], gym: ['{t}. Tu constancia suma.'], run: ['{t}. Ritmo cómodo.'], workout: ['{t}.'], core: ['{t}.'],
+    wake: ['Buenos días.'], gym: ['{t}. Tu constancia suma.'], run: ['{t}. Ritmo cómodo.'], workout: ['{t}.'], core: ['{t}.'],
     study: ['{t}. 50 minutos de foco.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'], meal: ['{t}{d}.'], close: ['Cierre del día: ¿qué tal ha ido?'], plan: ['Toca planificar la semana.'],
     commute: ['Hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'], missed: ['«{t}» sigue pendiente.'], final: ['«{t}» pendiente: el móvil se bloqueará si no lo resuelves.'],
   },
@@ -689,8 +698,12 @@ function notificationsForPlan(s, plan, ctx = {}) {
     if (k === 'class') { if (intensity !== 'clave') out.push({ key: `${d}:${b.id}:pre`, at: b.start - 10, title: b.title, body: coach(s, 'class', b, d + b.id), url: '#/hoy' }); continue; }
     if (k === 'commute') { if (b.id === 'commute:go' || b.id.startsWith('go:')) { out.push({ key: `${d}:${b.id}:pre`, at: b.start - 15, title: 'En 15 min sales', body: `${b.title}. Mira el tráfico.`, url: P.trafficUrl || '#/hoy' }); out.push({ key: `${d}:${b.id}`, at: b.start, title: 'Sal ya', body: coach(s, 'commute', b, d + b.id), url: P.trafficUrl || '#/hoy' }); } continue; }
     if (k === 'meal' && !b.checkable) continue;
-    if (k === 'wake') out.push({ key: `${d}:wake`, at: b.start, title: `Buenos días${name ? ', ' + name : ''}`, body: `${coach(s, 'wake', b, d)} Hoy: ${MODES[plan.mode] || ''} · ${plan.blocks.filter(x => x.critical).length} críticos${plan.recovery ? ` · recuperación ${plan.recovery.score} %` : ''}.`, url: '#/brief' });
-    else if (intensity !== 'clave' || b.critical) out.push({ key: `${d}:${b.id}:start@${b.start}`, at: b.start, title: b.title, body: coach(s, k, b, d + b.id), url: b.url || '#/hoy' });
+    if (k === 'wake') out.push({ key: `${d}:wake`, at: b.start, title: `Buenos días${name ? ', ' + name : ''}`, body: `${coach(s, 'wake', b, d)}${b.detail && !/^Sin horario/.test(b.detail) ? ' ' + b.detail + '.' : ''} Hoy: ${MODES[plan.mode] || ''} · ${plan.blocks.filter(x => x.critical).length} críticos${plan.recovery ? ` · recuperación ${plan.recovery.score} %` : ''}.`, url: '#/brief' });
+    else if (intensity !== 'clave' || b.critical) { let body = coach(s, k, b, d + b.id); const dur = b.end - b.start; const nx = plan.blocks.find(x => x.start >= b.end && x.checkable && x.kind !== 'sleep');
+      if (body.startsWith(b.title + '. ')) body = body.slice(b.title.length + 2);
+      if (body.replace(/\.$/, '') === b.title) body = [dur >= 5 ? `${dur} min` : '', b.detail && k !== 'study' ? b.detail : ''].filter(Boolean).join(' · ') || 'Ahora.';
+      if (nx && intensity === 'constante') body += ` Después: ${nx.title} a las ${fmt(nx.start % 1440)}.`;
+      out.push({ key: `${d}:${b.id}:start@${b.start}`, at: b.start, title: (b.highlight ? 'Lo importante · ' : '') + b.title, body, url: b.url || '#/hoy' }); }
     if (!b.checkable || isDoneLike(b.status) || b.status === 'skip') continue;
     if (intensity === 'constante' || b.critical) out.push({ key: `${d}:${b.id}:miss@${b.end}`, at: b.end + after, title: 'Pendiente', body: coach(s, 'missed', b, d + b.id + 'm') + ' Toca para justificar.', url: '#/justify', pending: b.id });
     if (b.critical && s.settings?.lock?.enabled !== false) out.push({ key: `${d}:${b.id}:final@${b.end}`, at: b.end + Math.min(repeat, (s.settings?.lock?.graceMin ?? 30) - 5), title: 'Último aviso', body: coach(s, 'final', b, d + b.id + 'f'), url: '#/justify', pending: b.id });

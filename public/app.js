@@ -2254,3 +2254,5 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.nav) {
 migrate(); applyTheme(); draw(); pullState(); pendingNav();
 setInterval(liveTick, 1000); setInterval(() => { if (!document.hidden && !document.activeElement?.matches('input,textarea')) pullState(); }, 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pullState(); pendingNav(); } });
+// sin cobertura: lo que marques se guarda en el dispositivo y se sube solo al volver la conexión
+window.addEventListener('online', () => { if (S) pushState(); pullState(); });
