@@ -36,7 +36,7 @@ export default async function handler(req, res) {
 }
 
 // ───────── copias de seguridad en Storage: backups/<id>/<fecha>.json ─────────
-const day = () => new Date().toISOString().slice(0, 10);
+const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 async function backup(u, st) {
   const path = `object/${BUCKET}/backups/${u}/${day()}.json`;
   const head = await storage(path, { method: 'HEAD' }); if (head.ok) return;
