@@ -763,7 +763,7 @@ export function goalAdaptations(s, date, ctx = {}) {
 }
 
 // ───────────────────────── captura rápida ─────────────────────────
-const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const norm = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const DOWN = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 const MRE = '(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)';
 const mIdx = (x) => MONTHS.indexOf(x === 'setiembre' ? 'septiembre' : x);
@@ -939,7 +939,7 @@ export function voiceDone(s, n, ctx = {}) {
 export function blankState({ name = '', tz = 'Europe/Madrid', edition = 2027, start = null } = {}) {
   return {
     version: 2, edition, setupDone: false, setupStep: 0,
-    profile: { name, tz, tone: 'exigente', commuteMin: 30, commuteBuffer: 10, trafficUrl: '', wake: {}, weekendWake: '09:00', sleepHours: 8, dayStart: '08:00' },
+    profile: { name, tz, tone: 'exigente', commuteMin: 0, commuteBuffer: 10, trafficUrl: '', wake: {}, weekendWake: '09:00', sleepHours: 8, dayStart: '08:00' },
     appearance: { theme: 'auto', accent: '#0A84FF', today: [{ id: 'panel', on: true }, { id: 'now', on: true }, { id: 'rings', on: false }, { id: 'nutrition', on: true }, { id: 'whoop', on: true }, { id: 'plan', on: true }] },
     factions: [], modules: Object.fromEntries(Object.keys(MODULES).map(k => [k, { on: k === 'close', faction: null }])),
     schedule: { terms: [] }, subjects: [], recurring: [], habits: [],

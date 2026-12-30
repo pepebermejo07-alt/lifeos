@@ -31,6 +31,6 @@ export const ICADE_2C = {
     { name: 'Contabilidad Financiera', aliases: ['conta', 'contabilidad'] },
   ],
 };
-export const VOLUNTARIADO = { title: 'Voluntariado · desayunos', days: [4], start: '11:00', end: '12:30', commuteMin: 20, critical: true };
+export const VOLUNTARIADO = { title: 'Voluntariado · desayunos', days: [4], start: '11:00', end: '12:30', critical: true };
 export const TRAFFIC_ICADE = 'https://waze.com/ul?q=ICADE%20Alberto%20Aguilera%2023%20Madrid&navigate=yes';
 export const FACTION_IDEAS = ['Físico', 'Mental', 'Profesional', 'Habilidades', 'Personal', 'Social', 'Finanzas', 'Creatividad', 'Estudios', 'Salud'];
