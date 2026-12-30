@@ -563,7 +563,7 @@ function viewAjustes() {
   return h;
 }
 function habitsList() {
-  return `<div class="section">Hábitos <button class="btn sm tint" data-a="habit-new">Añadir</button></div><div class="list">${(S.habits || []).length ? S.habits.map(x => `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow"><div>${esc(x.title)}${x.private ? '<span class="tag b">Privado</span>' : ''}${x.critical ? '<span class="tag">Crítico</span>' : ''}</div><div class="sub">${x.check ? 'Comprobación al cierre' : `${x.minutes || 15} min${x.when === 'night' ? ' · antes de dormir' : ''}`}${x.days ? ' · ' + x.days.map(d => E.DOW_SHORT[d - 1]).join(' ') : ''}</div></div><button class="btn sm" data-a="habit-del" data-id="${x.id}">✕</button></div>`).join('') : '<div class="empty">Sin hábitos.</div>'}</div>`;
+  return `<div class="section">Hábitos <button class="btn sm tint" data-a="habit-new">Añadir</button></div><div class="list">${(S.habits || []).length ? S.habits.map(x => `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow"><div>${esc(x.title)}${x.private ? '<span class="tag b">Privado</span>' : ''}${x.critical ? '<span class="tag">Crítico</span>' : ''}${x.always ? '<span class="tag b">Siempre</span>' : ''}</div><div class="sub">${x.check ? 'Comprobación al cierre' : `${x.minutes || 15} min${x.when === 'night' ? ' · antes de dormir' : ''}`}${x.days ? ' · ' + x.days.map(d => E.DOW_SHORT[d - 1]).join(' ') : ''}</div></div><button class="btn sm" data-a="habit-edit" data-id="${x.id}">Editar</button><button class="btn sm" data-a="habit-del" data-id="${x.id}">✕</button></div>`).join('') : '<div class="empty">Sin hábitos.</div>'}</div>`;
 }
 
 // ───────── ASISTENTE «PREPARAR» ─────────
@@ -1762,6 +1762,7 @@ document.addEventListener('click', async (ev) => {
     case 'volun': { S.recurring.push({ id: E.uid(), ...VOLUNTARIADO, faction: null }); save(); break; }
     case 'term-del': S.schedule.terms = S.schedule.terms.filter(t => t.name !== id); save(); break;
     case 'rec-new': recurringSheet(); break; case 'rec-del': tomb(id); S.recurring = S.recurring.filter(r => r.id !== id); save(); break;
+    case 'habit-edit': habitSheet(S.habits.find(x => x.id === id)); break;
     case 'habit-new': habitSheet(); break; case 'habit-del': tomb(id); S.habits = S.habits.filter(x => x.id !== id); save(); break;
     case 'check': { const k = 'check:' + id; const on = S.log?.[n.date]?.blocks?.[k]?.status === 'done'; setStatus(n.date, k, on ? null : 'done'); save(); break; }
     case 'routine-new': routineSheet(); break; case 'routine-edit': routineSheet(S.training.routines.find(r => r.id === id)); break;
@@ -1942,13 +1943,15 @@ function metricOptions(sel, onlyLinked = false) {
   const groups = {}; for (const [k, m] of Object.entries(E.METRICS)) { const src = E.srcOf(k); if (onlyLinked && (m.manual || m.last || m.year || m.month || !connected(src))) continue; (groups[src] ??= []).push([k, m]); }
   return Object.entries(groups).map(([src, l]) => `<optgroup label="${E.SOURCES[src]}${src !== 'manual' && !connected(src) ? ' (sin conectar)' : ''}">${l.map(([k, m]) => `<option value="${onlyLinked ? k : 'whoop:' + k}" ${sel === (onlyLinked ? k : 'whoop:' + k) ? 'selected' : ''}>${m.name}${m.unit ? ' (' + m.unit + ')' : ''}</option>`).join('')}</optgroup>`).join('');
 }
-function habitSheet() {
-  sheet(`<h3>Nuevo hábito</h3><form data-sheet="habit"><label class="lab">Hábito</label><input class="field" name="title" required><label class="lab">Facción</label><select class="field" name="faction">${factionOpts()}</select>
-    <label class="lab">Tipo</label><select class="field" name="type"><option value="block">Bloque con tiempo en el plan</option><option value="night">Antes de dormir</option><option value="check">Comprobación al cierre del día</option></select>
-    <label class="lab">Minutos</label><input class="field" name="minutes" type="number" value="15"><label class="lab">Días (vacío = todos)</label>${daysPicker('d')}
-    <div class="li" style="padding:14px 0"><div class="grow">Crítico</div><input class="toggle" type="checkbox" name="critical"></div><div class="li" style="padding:0 0 14px"><div class="grow">Privado (no sale en Hoy)</div><input class="toggle" type="checkbox" name="private"></div>
-    <label class="lab">Se marca solo con</label><select class="field" name="link"><option value="">Nada (lo marco yo)</option>${metricOptions('', true)}</select>
-    <div class="tiny" style="margin:6px 0 14px">Ej.: Duolingo → XP de Duolingo; Lectura → Páginas leídas; Estudio → Horas de estudio (cuenta 1 minuto o más).</div><button class="btn primary block">Añadir</button></form>`);
+function habitSheet(h) {
+  const sel = (v) => h ? ((h.check && v === 'check') || (h.when === 'night' && v === 'night') || (!h.check && h.when !== 'night' && v === 'block') ? 'selected' : '') : '';
+  sheet(`<h3>${h ? 'Editar hábito' : 'Nuevo hábito'}</h3><form data-sheet="habit" data-id="${h?.id || ''}"><label class="lab">Hábito</label><input class="field" name="title" value="${esc(h?.title || '')}" required><label class="lab">Facción</label><select class="field" name="faction">${factionOpts(h?.faction)}</select>
+    <label class="lab">Tipo</label><select class="field" name="type"><option value="block" ${sel('block')}>Bloque con tiempo en el plan</option><option value="night" ${sel('night')}>Antes de dormir</option><option value="check" ${sel('check')}>Comprobación al cierre del día</option></select>
+    <label class="lab">Minutos</label><input class="field" name="minutes" type="number" value="${h?.minutes || 15}"><label class="lab">Días (vacío = todos)</label>${daysPicker('d', h?.days || [])}
+    <div class="li" style="padding:14px 0 4px"><div class="grow">También en exámenes y días cargados<div class="sub">Por defecto esos días solo quedan los críticos</div></div><input class="toggle" type="checkbox" name="always" ${h?.always ? 'checked' : ''}></div>
+    <div class="li" style="padding:10px 0"><div class="grow">Crítico<div class="sub">Si no lo haces, bloquea el móvil</div></div><input class="toggle" type="checkbox" name="critical" ${h?.critical ? 'checked' : ''}></div><div class="li" style="padding:0 0 14px"><div class="grow">Privado (no sale en Hoy)</div><input class="toggle" type="checkbox" name="private" ${h?.private ? 'checked' : ''}></div>
+    <label class="lab">Se marca solo con</label><select class="field" name="link"><option value="">Nada (lo marco yo)</option>${metricOptions(h?.link?.metric || '', true)}</select>
+    <div class="tiny" style="margin:6px 0 14px">Ej.: Duolingo → XP de Duolingo; Lectura → Páginas leídas; Estudio → Horas de estudio (cuenta 1 minuto o más).</div><button class="btn primary block">${h ? 'Guardar' : 'Añadir'}</button></form>`);
 }
 function routineSheet(r) {
   const sh = sheet(`<h3>${r ? 'Editar rutina' : 'Nueva rutina'}</h3><form data-sheet="routine" data-id="${r?.id || ''}"><label class="lab">Nombre</label><input class="field" name="name" value="${esc(r?.name || '')}" placeholder="Push" required>
@@ -2052,7 +2055,7 @@ function sheetSubmit(kind, data, f) {
   if (kind === 'bank') { S.training.bank ??= []; const id0 = f.dataset.id; const x = id0 ? S.training.bank.find(z => z.id === id0) : { id: E.uid() }; Object.assign(x, { name: data.name.trim(), muscles: String(data.muscles || '').split(',').filter(Boolean), equip: data.equip, notes: data.notes, updatedAt: Date.now() }); if (!x.muscles.length) x.muscles = musclesOf(x.name); if (!id0) S.training.bank.push(x); }
   if (kind === 'book') { const R = E.readingOf(S); const id = f.dataset.id; const b = id ? R.books.find(x => x.id === id) : { id: E.uid(), cur: 0 }; Object.assign(b, { title: data.title.trim(), author: data.author.trim(), pages: Number(data.pages) || null, status: data.status, cover: data.cover || b.cover || '', updatedAt: Date.now() }); if (b.status === 'reading') b.start ??= now().date; if (b.status === 'done') { b.end ??= now().date; if (b.pages) b.cur = b.pages; } if (!id) R.books.push(b); }
   if (kind === 'page') { const b = S.reading.books.find(x => x.id === f.dataset.id); const d0 = E.logPage(S, now().date, f.dataset.id, data.page); closeSheet(); save(); toast(b.status === 'done' ? `¡${b.title} terminado! 🎉` : `+${d0} páginas`); return; }
-  if (kind === 'habit') { const days = daysFrom(data); S.habits.push({ id: E.uid(), title: data.title, faction: data.faction || null, minutes: Number(data.minutes) || 15, check: data.type === 'check', when: data.type === 'night' ? 'night' : undefined, days: days.length ? days : undefined, critical: !!data.critical, private: !!data.private, link: data.link ? { metric: data.link, min: 1 } : undefined }); }
+  if (kind === 'habit') { const days = daysFrom(data); const hx = f.dataset.id && S.habits.find(x => x.id === f.dataset.id); const hv = { id: hx?.id || E.uid(), always: !!data.always, title: data.title, faction: data.faction || null, minutes: Number(data.minutes) || 15, check: data.type === 'check', when: data.type === 'night' ? 'night' : undefined, days: days.length ? days : undefined, critical: !!data.critical, private: !!data.private, link: data.link ? { metric: data.link, min: 1 } : undefined }; if (hx) Object.assign(hx, hv, { updatedAt: Date.now() }); else S.habits.push(hv); }
   if (kind === 'routine') { const ex = data.ex.split('\n').map(x => x.trim()).filter(Boolean); if (id) S.training.routines = S.training.routines.map(r => r.id === id ? { ...r, name: data.name, exercises: ex, where: data.where, min: Number(data.min) || null } : r); else S.training.routines.push({ id: E.uid(), name: data.name, exercises: ex, where: data.where, min: Number(data.min) || null }); }
   if (kind === 'session') {
     const r = S.training.routines.find(x => x.id === id);

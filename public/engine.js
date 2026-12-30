@@ -435,7 +435,7 @@ export function buildDay(s, date, ctx = {}) {
     if (h.check || h.when === 'night') continue;
     if (h.days && !h.days.includes(dow)) continue;
     const boosted = ad.habits.has(h.id);
-    if ((light || exam) && !h.critical && !boosted) continue;
+    if ((light || exam) && !h.critical && !h.always && !boosted) continue;
     flex({ id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }, h.minutes || 15, h.when === 'evening' ? { late: true } : {});
   }
 
