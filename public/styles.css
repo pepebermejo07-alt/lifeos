@@ -568,3 +568,9 @@ html[data-phase="night"] { --sky1: #2C5AA0; --sky2: #12808A; --sky3: #2A3F66; }
 .moods.big button { height: 60px; font-size: 12px; }
 .item .node span { color: var(--c); padding-top: 9px; } .item .node span svg { display: block; } .item.done .node span, .item.passive .node span { color: var(--label3); }
 .pe { color: var(--accent); }
+.linkbox { margin-top: 16px; padding: 14px; border-radius: 16px; background: var(--fill3); } .linkbox .sub { margin-top: 4px; }
+.boot { min-height: 100vh; display: grid; place-items: center; } .boot img { width: 72px; height: 72px; border-radius: 18px; opacity: .9; animation: bootp 1.4s ease-in-out infinite; }
+@keyframes bootp { 50% { transform: scale(.94); opacity: .6; } }
+.startc .stli { padding: 10px 0; border: 0; background: transparent; font: inherit; color: inherit; } .startc .stli + .stli { border-top: .5px solid var(--sep); }
+.sck { width: 22px; height: 22px; border-radius: 50%; border: 1.8px solid var(--label4, var(--fill2)); flex: none; display: grid; place-items: center; margin-right: 10px; color: var(--green); }
+.stli.ok .sck { border-color: var(--green); } .stli.ok .sck svg { width: 16px; height: 16px; } .stli.ok .grow { color: var(--label3); text-decoration: line-through; }

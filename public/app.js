@@ -17,6 +17,7 @@ function uidGet() {
   return id;
 }
 const UID = uidGet();
+setTimeout(() => { try { pushState0().then(v => { const was = localStorage.getItem('lifeos:push'); localStorage.setItem(LS + ':push', v === 'on' ? 'on' : 'off'); if ((v === 'on') !== (was === 'on') && typeof draw === 'function' && S) draw(); }); } catch { } }, 1500);
 function load() { try { return JSON.parse(localStorage.getItem(LS)); } catch { return null; } }
 let syncT = null;
 function save(render = true) {
@@ -183,7 +184,7 @@ function closeSheet(instant) {
 }
 const route = () => (location.hash.replace(/^#\/?/, '') || 'hoy').split('?')[0];
 const go = (r) => { if (location.hash === '#/' + r) draw(); else location.hash = '#/' + r; };
-const greet = (min) => min < 13 * 60 ? 'Buenos días' : min < 21 * 60 ? 'Buenas tardes' : 'Buenas noches';
+const greet = (min) => { const m = min % 1440; return m < 5 * 60 ? 'Buenas noches' : m < 13 * 60 ? 'Buenos días' : m < 21 * 60 ? 'Buenas tardes' : 'Buenas noches'; };
 const first = () => (S.profile.name || '').split(' ')[0];
 const logDay = (d) => { S.log ??= {}; S.log[d] ??= { blocks: {} }; S.log[d].blocks ??= {}; return S.log[d]; };
 const factionOpts = (sel, none = 'Sin facción') => `<option value="">${none}</option>` + S.factions.map(f => `<option value="${f.id}" ${sel === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
@@ -227,7 +228,7 @@ function viewHoy() {
       <div class="sub">${sd ? `Faltan ${left} día${left === 1 ? '' : 's'}. ` : ''}Hasta entonces no hay avisos ni bloqueos.${sd && left <= 7 ? ' Puedes dejar ya planificada la primera semana.' : ''}</div>
       ${S.setupDone && sd && left <= 7 ? `<div style="margin-top:16px"><button class="btn primary block" data-go="plan">Planificar desde el ${E.prettyDate(sd, { dow: false })}</button></div>` : ''}
       ${S.setupDone ? `<div class="li" style="padding:14px 0 0;border:0"><div class="grow">Empieza el</div>${bind('settings.startDate', 'date')}</div><div class="tiny">Las clases y el horario de sueño pueden empezar más tarde: cada uno tiene su propia fecha.</div>` : ''}
-      ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
+      ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>${!S.setupStep ? `<div class="linkbox"><b>¿Ya usas LifeOS en otro dispositivo?</b><div class="sub">No prepares otro: allí ve a Ajustes → Usar en otro dispositivo, copia el enlace y pégalo aquí.</div><div class="row" style="gap:8px;margin-top:10px"><input class="field" id="lnk" placeholder="https://…/?u=…" style="flex:1"><button class="btn tint" data-a="link-paste">Conectar</button></div></div>` : ''}` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
     if (S.setupDone) { try { h += `<div style="margin-top:12px">${WIDGETS.capture.render(p, n, d, true)}</div><div class="tiny" style="margin:6px 4px 0">Ya puedes apuntar exámenes, entregas o planes: saldrán cuando empiece.</div>`; } catch (e) { console.error(e); } }
     return h;
   }
@@ -242,16 +243,31 @@ function viewHoy() {
   const BN = []; const bpush = (x) => x && BN.push(x);
   if (lock.locked) bpush(`<button class="banner" data-go="lock">${svgS(I.lock, 22)}<div class="grow"><b>Móvil bloqueado</b><br>${esc(lock.reasons[0].title)}${lock.reasons.length > 1 ? ` y ${lock.reasons.length - 1} más` : ''}</div><span class="muted">›</span></button>`);
   if (!isToday) h += `<div class="btns" style="margin:-4px 0 12px"><button class="btn sm" data-a="today">Volver a hoy</button></div>`;
-  h += `<div class="chips"><button class="chip on" data-a="mode-pick" data-d="${d}">${E.MODES[p.mode] || 'Normal'} ${svgS(I.down, 12)}</button><button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} ${p.party ? 'Salgo' : 'Salgo esta noche'}</button>${isToday ? `<button class="chip" data-go="focus">${svgS(I.bolt, 14)} Enfoque</button>` : ''}</div>`;
+  h += `<div class="chips"><button class="chip on" data-a="mode-pick" data-d="${d}">${p.official?.holiday && p.mode === 'finde' ? 'Festivo' : E.MODES[p.mode] || 'Normal'} ${svgS(I.down, 12)}</button><button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} ${p.party ? 'Salgo' : 'Salgo esta noche'}</button>${isToday ? `<button class="chip" data-go="focus">${svgS(I.bolt, 14)} Enfoque</button>` : ''}</div>`;
   h += officialRibbon(p.official || E.officialDay(S, d));
   if (p.notes.length) h += `<details class="card notes"><summary><span class="wh">${svgS(I.spark, 14)}<span>Plan ajustado</span></span><span class="sub" style="margin-left:8px">${p.notes.length} cambio${p.notes.length > 1 ? 's' : ''} por tu semana y tus objetivos</span><span class="right muted">›</span></summary>${p.notes.map(x => `<div class="note">• ${esc(x)}</div>`).join('')}</details>`;
   if (isToday) { const pend = (S.meetings || []).filter(m => !S.deleted?.[m.id] && !m.followed && (m.date < n.date || (m.date === n.date && E.hm(m.start) + (Number(m.minutes) || 60) <= n.min)) && m.date >= E.addDays(n.date, -3)); if (pend[0]) bpush(`<button class="banner info" data-a="meet-follow" data-id="${pend[0].id}">${svgS(I.spark, 22)}<div class="grow"><b>¿Algo nuevo de ${pend[0].kind === 'entrevista' ? 'la entrevista' : 'la reunión'}${pend[0].with ? ' con ' + esc(pend[0].with) : ''}?</b><br>Tareas, cosas que delegas o próximos pasos</div><span class="muted">›</span></button>`); if (p.trip) h += `<div class="note">${svgS(I.flag, 14)} Modo viaje · ${esc(p.trip.dest)} hasta el ${E.prettyDate(p.trip.to, { dow: false })}</div>`; }
   if (isToday) { const ex = (S.tasks || []).find(t => ['examen', 'parcial'].includes(t.type) && t.date && !S.deleted?.[t.id] && examGrade(t) == null && !t.gradeAsked && (t.date < n.date ? E.diffDays(n.date, t.date) <= 4 : t.date === n.date && n.min > E.hm(t.time || '09:00') + 150));
     if (ex) bpush(`<button class="banner info" data-a="exam-grade" data-id="${ex.id}">${svgS(I.cap || I.spark, 22)}<div class="grow"><b>¿Qué tal ${ex.type === 'parcial' ? 'el parcial' : 'el examen'} de ${esc(ex.subject || ex.title)}?</b><br>Cuando sepas la nota, apúntala y recalculo tu media</div><span class="muted">›</span></button>`); }
+  if (isToday) h += startCard(n);
   if (isToday) bpush(overdueBanner(p, n));
   if (BN.length) h += `<div class="bstack">${BN[0]}${BN.length > 1 ? `<details class="bmore"><summary>${BN.length - 1} aviso${BN.length > 2 ? 's' : ''} más</summary>${BN.slice(1).join('')}</details>` : ''}</div>`;
   h += bento(p, n, d, isToday);
   return h;
+}
+// Primeros días: qué falta para que todo funcione en este dispositivo (desaparece solo)
+function startCard(n) {
+  const sd = E.startDate(S); if (!sd || S.startCardOff || E.diffDays(n.date, sd) > 10 || n.date < sd) return '';
+  const H = SERVER.usage?.health || {}; const dev = devName();
+  const items = [
+    [standalone() || dev === 'Mac' && matchMedia('(display-mode: standalone)').matches, `Instalada en este ${dev}`, 'Safari → Compartir → Añadir a pantalla de inicio (en Mac: Archivo → Añadir al Dock)', 'dev-link'],
+    [localStorage.getItem(LS + ':push') === 'on', `Avisos en este ${dev}`, 'Ajustes → Avisos → Activar', 'push'],
+    [E.weekApproved(S, n.date), 'Semana planificada', 'Revisa la propuesta y apruébala', 'go:plan'],
+    [!!SERVER.whoop, 'Whoop conectado', 'Ajustes → Conexiones', 'go:ajustes'],
+    [!!H.open, 'Atajo de bloqueo funcionando', 'Ajustes → Atajos y Siri', 'go:atajos'],
+  ];
+  const left = items.filter(x => !x[0]); if (!left.length) return '';
+  return `<div class="card startc"><div class="row"><b>Para empezar bien</b><span class="tiny right">${items.length - left.length}/${items.length}</span><button class="btn sm" data-a="start-off" style="margin-left:8px">Ocultar</button></div>${items.map(([ok, t, how, a]) => `<button class="li stli ${ok ? 'ok' : ''}" ${ok ? 'disabled' : a.startsWith('go:') ? `data-go="${a.slice(3)}"` : `data-a="${a}"`} style="width:100%;text-align:left"><span class="sck">${ok ? icoK('dot') : ''}</span><div class="grow"><div>${t}</div>${ok ? '' : `<div class="sub">${how}</div>`}</div></button>`).join('')}</div>`;
 }
 function officialRibbon(o) {
   if (!o) return ''; const bits = [];
@@ -268,6 +284,7 @@ function cheer(p, n) {
   if (p.trip) return `Modo viaje: ${p.trip.dest}. Lo justo y disfrutar.`;
   if (p.party) return 'Hoy sales: deja lo importante hecho antes de las 20:00.';
   if (pr.total && pr.done / pr.total >= .6) return pick(['Vas bien. Queda poco.', 'Más de la mitad. No aflojes ahora.']);
+  if (m < 5 * 60 || n.min >= 1440) return pick(['Lo de hoy ya está. A dormir.', 'Mañana se sigue. Descansa.']);
   if (m < 12 * 60) return pick(['Empieza por lo que más pesa.', 'Un bloque cada vez.', 'La mañana marca el día.', 'Primero lo difícil.']);
   if (m < 19 * 60) return pick(['La tarde decide el día.', 'Aún da tiempo a hacerlo bien.', 'Siguiente bloque y listo.']);
   return pick(['Cierra el día con calma.', 'Lo que quede, se reajusta. Descansa.']);
@@ -589,7 +606,7 @@ function viewAjustes() {
   if (E.mod(S, 'wake')) h += `<div class="section">Despertar y sueño</div><div class="list">${li('', '', `Horario de sueño desde<div class="sub">${S.profile?.wake?.from ? '' : E.sleepFrom(S) ? 'Con las clases: ' + E.prettyDate(E.sleepFrom(S), { dow: false }) : 'Desde que empiezas'}</div>`, bind('profile.wake.from', 'date'), '')}${li('', '', 'Objetivo', bind('profile.wake.target', 'time'), '')}${li('', '', 'Rampa desde la hora', bind('profile.wake.startTime', 'time'), '')}${li('', '', 'Rampa desde el día', bind('profile.wake.startDate', 'date'), '')}${li('', '', 'Llegar el día', bind('profile.wake.reachBy', 'date'), '')}${li('', '', 'Fin de semana', bind('profile.weekendWake', 'time'), '')}${li('', '', 'Horas de sueño', bind('profile.sleepHours', 'number', 'step="0.25"'), '')}</div>`;
   if (E.mod(S, 'habits')) h += habitsList();
   if (E.mod(S, 'finance')) h += `<div class="section">Finanzas</div><div class="list">${li('', '', 'Objetivo de ahorro (€)', bind('finance.cushionTarget', 'number'), '')}${li('', '', 'Aportación semanal (€)', bind('finance.weeklyAmount', 'number'), '')}${li('', '', 'Nota (dónde)', bind('finance.weeklyNote'), '')}</div>`;
-  h += `<div class="section">Avisos</div><div class="list">${li(I.bell, '#FF3B30', 'Notificaciones en este iPhone', `<button class="btn sm tint" data-a="push">Activar</button>`)}
+  h += `<div class="section">Avisos</div><div class="list">${li(I.bell, '#FF3B30', `Notificaciones en este ${devName()}<div class="sub" id="pushst">${standalone() || devName() === 'Mac' ? 'Comprobando…' : 'Ábrelo desde el icono de inicio para activarlas'}</div>`, `<button class="btn sm tint" data-a="push" id="pushbtn">Activar</button>`)}
     <div class="li"><div class="grow"><div class="seg">${['constante', 'moderada', 'clave'].map(k => `<button class="${S.settings.notify.intensity === k ? 'on' : ''}" data-a="intensity" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div></div></div>`;
   h += `<div class="section">Bloqueo</div><div class="list">${li(I.lock, '#FF3B30', 'Activado', bind('settings.lock.enabled', 'checkbox'))}${li('', '', 'Si fallo un bloque crítico', bind('settings.lock.weekdayCritical', 'checkbox'), '')}${li('', '', 'Si vence un hito que bloquea', bind('settings.lock.milestones', 'checkbox'), '')}${li('', '', 'Margen tras el bloque (min)', bind('settings.lock.graceMin', 'number'), '')}${li('', '', 'Mínimo semanal (%)', bind('settings.lock.weeklyMin', 'number'), '')}${li('', '', 'Aperturas al día', bind('settings.lock.opensLimit', 'number'), '')}${li('', '', 'Minutos de pantalla al día (0 = sin límite)', bind('settings.lock.usageLimit', 'number'), '')}${li('', '', 'Cuando sales, hora de volver', bind('settings.party.back', 'time'), '')}${li('', '', 'Modo dormir: bloquear redes antes de acostarte', bind('settings.lock.night', 'checkbox'), '')}${li('', '', 'Minutos antes de dormir', bind('settings.lock.nightMin', 'number', 'placeholder="60"'), '')}${li('', '', 'Pausa consciente antes de abrir redes', bind('settings.lock.pause', 'checkbox'), '')}${li('', '', 'Tras la pausa, no preguntar en (min)', bind('settings.lock.passMin', 'number', 'placeholder="10"'), '')}${li('', '', 'Bloquear redes con el enfoque en marcha', `<input class="toggle" type="checkbox" data-bind="settings.lock.focusTimerLock" ${S.settings.lock.focusTimerLock !== false ? 'checked' : ''}>`, '')}${li('', '', 'Bloquear redes en bloques de estudio y críticos', bind('settings.lock.focusLock', 'checkbox'), '')}${li('', '', 'Domingo sin planificar, desde', bind('settings.lock.sundayAt', 'time'), '')}${li('', '', 'Una excusa desbloquea (min)', bind('settings.lock.excuseMinutes', 'number'), '')}</div>`;
   const lockUrl = `${base}/api/lock?u=${UID}&app=`; const vu = `${base}/api/voice?u=${UID}&cmd=`;
@@ -1621,8 +1638,9 @@ async function deviceSheet() {
     <div class="row"><input class="field" readonly value="${esc(link)}"><button class="btn sm" data-a="copy" data-v="${esc(link)}">Copiar</button></div>
     ${navigator.share ? `<div style="margin-top:10px"><button class="btn block" id="shr">Compartir (AirDrop)</button></div>` : ''}
     <div class="list" style="margin-top:18px">
-      <div class="li"><div class="grow"><b>iPad</b><div class="sub">Escanea el código con la cámara → Safari → Compartir → Añadir a pantalla de inicio.</div></div></div>
-      <div class="li"><div class="grow"><b>Mac</b><div class="sub">Abre el enlace en Safari → menú Archivo → Añadir al Dock. Se abre como una app, con sus avisos.</div></div></div>
+      <div class="li"><div class="grow"><b>iPhone y iPad</b><div class="sub">Abre el enlace en Safari (o escanea el código con la cámara). Desde esa misma página: Compartir → Añadir a pantalla de inicio. Así el icono ya lleva tus datos.</div></div></div>
+      <div class="li"><div class="grow"><b>Mac</b><div class="sub">Pega el enlace en Safari (con la copia universal te llega desde el iPhone). Desde esa página: Archivo → Añadir al Dock. Se abre como una app, con sus avisos.</div></div></div>
+      <div class="li"><div class="grow"><b>Comprobar</b><div class="sub">En cada uno, Ajustes debe mostrar tu nombre y tus objetivos. Si sale vacío, pega el enlace en la pantalla de inicio de LifeOS.</div></div></div>
       <div class="li"><div class="grow"><b>Avisos</b><div class="sub">Actívalos solo en los dispositivos donde los quieras (Ajustes → Avisos).</div></div></div></div>
     <div class="tiny" style="margin-top:10px">Este enlace lleva tu ID: no lo compartas con nadie.</div>`);
   sh.querySelector('#shr')?.addEventListener('click', () => navigator.share({ title: 'LifeOS', url: link }).catch(() => {}));
@@ -1637,6 +1655,7 @@ const LOOKS = {
 
 // ───────── dibujo ─────────
 function draw() {
+  setTimeout(async () => { const st = document.getElementById('pushst'); if (!st || st.dataset.done) return; st.dataset.done = 1; const v = await pushState0(); const b = document.getElementById('pushbtn'); if (v === 'on') { localStorage.setItem(LS + ':push', 'on'); st.textContent = 'Activadas'; if (b) { b.textContent = 'Probar'; b.dataset.a = 'push-test'; } } else if (v === 'denied') st.textContent = 'Bloqueadas: actívalas en Ajustes del sistema → Notificaciones → LifeOS'; else if (v === 'none') st.textContent = 'Este navegador no las admite: ábrelo desde el icono de inicio'; else st.textContent = 'Sin activar'; }, 50);
   applyTheme(); if (S) { E.bindState(S); try { checkAch(); } catch { } } E.setToday(now().date);
   const r = route(); const app = $('#app');
   if (!S && !pulled) { app.innerHTML = ''; return; }
@@ -1798,6 +1817,10 @@ document.addEventListener('click', async (ev) => {
     case 'wake-routine': { const R = S.profile.wake?.routine || []; const row = (x = {}) => `<div class="wrrow"><input class="field" name="wr" value="${esc(x.t || '')}" placeholder="Agua, luz, cama…">${dayChips('wd' + Math.random().toString(36).slice(2, 6), x.days || [])}</div>`;
       const sh = sheet(`<h3>Al despertar</h3><div class="sub">Lo que tú haces al levantarte, y qué días. Sin días = todos.</div><form data-sheet="wroutine"><div id="wrl">${(R.length ? R : [{}]).map(row).join('')}</div><button type="button" class="btn sm tint" id="wradd" style="margin-top:10px">Añadir</button><div style="margin-top:18px"><button class="btn primary block">Guardar</button></div></form>`);
       wireChips(sh); sh.querySelector('#wradd').onclick = () => { sh.querySelector('#wrl').insertAdjacentHTML('beforeend', row()); wireChips(sh); }; break; }
+    case 'push-test': testPush(); break;
+    case 'start-off': S.startCardOff = true; save(); break;
+    case 'dev-link': deviceSheet(); break;
+    case 'link-paste': { const v = ($('#lnk')?.value || '').trim(); const m0 = v.match(/[?&]u=([A-Za-z0-9_-]{12,64})/) || v.match(/^([A-Za-z0-9_-]{16,64})$/); if (!m0) { toast('Pega el enlace completo de «Usar en otro dispositivo»'); break; } localStorage.setItem(LS + ':uid', m0[1]); localStorage.removeItem(LS); location.href = `${location.origin}/?u=${m0[1]}#/hoy`; break; }
     case 'w-sheet': sheet(`<h3>Qué ver en Hoy</h3><div class="sub">Menos es más: deja solo lo que mires cada día.</div><div class="list" style="margin-top:14px">${S.appearance.today.map((c, i) => WIDGETS[c.id] ? `<div class="li"><div class="grow">${WIDGETS[c.id].name}</div><input class="toggle" type="checkbox" data-a="card-on" data-i="${i}" ${c.on ? 'checked' : ''}></div>` : '').join('')}</div>`); break;
     case 'card-on': S.appearance.today[Number(a.dataset.i)].on = a.checked; save(false); break;
     case 'intensity': S.settings.notify.intensity = v; save(); break;
@@ -2161,6 +2184,10 @@ async function compress(file, max = 1024) {
   const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82).split(',')[1];
 }
+function devName() { const ua = navigator.userAgent; return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Mac/.test(ua) ? 'Mac' : 'dispositivo'; }
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function testPush() { try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (!sub) return enablePush(); await api('subscribe', { method: 'POST', body: { u: UID, sub, test: true } }); toast('Enviado: debería llegarte en unos segundos'); } catch (e) { toast('No se pudo: ' + e.message.slice(0, 40)); } }
+async function pushState0() { try { if (!('PushManager' in window)) return 'none'; if (Notification.permission === 'denied') return 'denied'; const reg = await navigator.serviceWorker.ready; return (await reg.pushManager.getSubscription()) ? 'on' : 'off'; } catch { return 'off'; } }
 async function enablePush() {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Abre LifeOS desde el icono de inicio');
@@ -2168,7 +2195,7 @@ async function enablePush() {
     const reg = await navigator.serviceWorker.ready; const { publicKey } = await api('vapid');
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await api('subscribe', { method: 'POST', body: { u: UID, sub } }); await pushState(); toast('Notificaciones activadas');
+    await api('subscribe', { method: 'POST', body: { u: UID, sub } }); localStorage.setItem(LS + ':push', 'on'); await pushState(); toast('Notificaciones activadas');
   } catch (e) { toast('No se pudo: ' + e.message.slice(0, 40)); }
 }
 async function importIcs() {
