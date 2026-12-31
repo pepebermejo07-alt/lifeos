@@ -235,6 +235,8 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Pesos**: al marcar el gimnasio como hecho se abre la hoja de series. Con eso te dice si subir, repetir o bajar.
 - **Mi dinero**: los saldos de tus cuentas, que actualizas en un paso. Las aportaciones que hace el banco solo se apuntan solas.
 - **Bloqueo en el iPad**: crea en el iPad la misma automatización de Atajos que en el iPhone.
+- **Sueño**: con «Dormir lo que pida Whoop», la hora de acostarte sale de las horas que necesitas según Whoop.
+- **Ducha y cambiarte**: en Salud, Entreno, pones los minutos y se reservan al volver.
 
 ## 7c. Atajos y Siri
 
