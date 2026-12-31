@@ -200,6 +200,15 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Hábitos**: siempre dices cuánto duran. Si escribes «duolingo todos los días» sin minutos, te lo pregunta.
 - **Suplementos** (Salud → Cuerpo): qué, cuánto y cuándo (al levantarte, con una comida, antes o después del gym, antes de dormir o a una hora). Cada uno tiene su aviso y se marca. O escribe «creatina 5 g cada mañana».
 
+## 7b10. El cielo, suplementos y «Cambiar por…»
+
+- **Hoy es un cielo.** Los colores siguen la salida y la puesta de sol de Madrid de ese día. El sol o la luna recorre tu jornada, y cada punto del arco es un bloque: relleno si está hecho. Toca el arco para ir a ese bloque.
+- **Suplementos** (Salud → Cuerpo). Contestas tu fecha de nacimiento y tres preguntas de salud, y ves qué sirve, cuánto y cuándo, con fuentes. Con menos de 18 años, enfermedad o medicación no se proponen cantidades. Cada 4 semanas se revisa. No sustituye a un médico.
+- **Cambiar por…** (abre un bloque). Otra forma de hacerlo que cuenta igual: rutina en casa u hotel, estudio corto, cinco páginas…
+- **Tengo hambre** (Salud → Nutrición). Opciones rápidas ordenadas según la proteína que llevas.
+- **Dieta para unos días** (Mis dietas → Unos días). Al terminar vuelve la de siempre.
+- **Cuánto te importa cada área** (Ajustes → Facciones → Editar). A tope: aguanta exámenes y días cargados. Suave: nunca bloquea el móvil.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

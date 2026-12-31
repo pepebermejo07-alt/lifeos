@@ -2,6 +2,9 @@
 // v2: todo lo define el usuario. El plan solo existe cuando la semana está planificada y aprobada.
 
 // ───────────────────────── catálogo ─────────────────────────
+import { suppAdvice, suppGate, goalAdvice } from './bank.js';
+// Dieta para unos días concretos (exámenes, viaje, volumen…): manda sobre la de siempre
+export function dietOn(s, date) { const x = (s.dietPlan || []).find(p => !s.deleted?.[p.id] && p.from <= date && p.to >= date); return x ? (s.diets || []).find(d => d.id === x.dietId && !s.deleted?.[d.id]) || null : null; }
 export const PALETTE = ['#FF6B6B', '#F5A524', '#FACC15', '#4ADE80', '#2DD4BF', '#5AA9FF', '#A78BFA', '#F472B6', '#A1A1AA'];
 export const ACCENTS = { Azul: '#0A84FF', Índigo: '#5E5CE6', Morado: '#BF5AF2', Rosa: '#FF375F', Naranja: '#FF9F0A', Verde: '#30D158', Menta: '#63E6E2', Grafito: '#8E8E93' };
 export const MODULES = {
@@ -370,7 +373,7 @@ export function buildDay(s, date, ctx = {}) {
 
   // trayectos y comidas
   const classes = fixed.filter(b => b.place === 'uni').sort((a, b) => a.start - b.start);
-  const meals = mod(s, 'nutrition') ? (s.nutrition?.meals || []) : [];
+  const meals = mod(s, 'nutrition') ? (dietOn(s, date)?.meals || s.nutrition?.meals || []) : [];
   let lunch = null, dinnerAt = hm('21:15');
   if (classes.length) {
     const first = classes[0].start, last = Math.max(...classes.map(c => c.end));
@@ -457,10 +460,11 @@ export function buildDay(s, date, ctx = {}) {
 
   const env = { red, yellow: !!recovery && !red && !green, green, exam, light, wake, taken: (a, b) => blocks.some(x => x.start < b && x.end > a) };
   // hábitos con hora o «por la mañana»: van antes que el entreno para quedar donde los quieres
+  const FP = Object.fromEntries((s.factions || []).map(f => [f.id, f.prio])); const high = (f) => FP[f] === 'high';
   const habitPre = new Set();
   if (mod(s, 'habits') && !parked('habits')) for (const h of s.habits || []) {
     if (h.check || h.when === 'night' || !(h.at || h.when === 'morning')) continue; if (h.days && !h.days.includes(dow)) continue;
-    const boosted = ad.habits.has(h.id); if ((light || exam) && !h.critical && !h.always && !boosted) continue;
+    const boosted = ad.habits.has(h.id); if ((light || exam) && !h.critical && !h.always && !boosted && !high(h.faction)) continue;
     const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }; const hd = h.minutes || 15;
     const ok = h.at ? (flex(hb, hd, { minStart: hm(h.at), maxEnd: hm(h.at) + hd + 20 }) || flex(hb, hd, { minStart: hm(h.at) - 30, maxEnd: hm(h.at) + hd + 90 })) : flex(hb, hd, { maxEnd: 12 * 60 });
     if (ok) habitPre.add(h.id);
@@ -477,7 +481,8 @@ export function buildDay(s, date, ctx = {}) {
     else if (((ws.gymPlan - ws.gym > 0 && (!realToday(s) || date === realToday(s))) || ad.extra) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
     if (runP && w?.kind === 'run') w = null; // el plan de carrera manda en los días de correr
     if (w) {
-      if (exam) w = { id: w.id, kind: 'workout', title: LIGHT.walk, detail: 'Semana de examen: despeja la cabeza sin cansarte', critical: false, dur: 30 };
+      if (exam && high(mf(s, 'training')) && !red && exam.date !== date) w = { ...w, title: `${w.title} (corto)`, detail: 'Examen cerca: mantienes el entreno, en corto. ' + (w.detail || ''), dur: Math.min(w.dur, 40), critical: false };
+      else if (exam) w = { id: w.id, kind: 'workout', title: LIGHT.walk, detail: 'Semana de examen: despeja la cabeza sin cansarte', critical: false, dur: 30 };
       else if (mode === 'postfiesta' && !green) w = { id: w.id, kind: 'workout', title: LIGHT.mobility, detail: '', critical: false, dur: 25 };
       else if (red) w = { ...w, title: w.kind === 'run' ? LIGHT.walk : LIGHT.zone2, detail: 'Recuperación baja', dur: 35 };
       else if (info.load === 'lleno') w = { ...w, title: `${w.title} (corto)`, dur: Math.min(w.dur, 45), critical: false };
@@ -499,7 +504,7 @@ export function buildDay(s, date, ctx = {}) {
     if (h.check || h.when === 'night' || habitPre.has(h.id)) continue;
     if (h.days && !h.days.includes(dow)) continue;
     const boosted = ad.habits.has(h.id);
-    if ((light || exam) && !h.critical && !h.always && !boosted) continue;
+    if ((light || exam) && !h.critical && !h.always && !boosted && !high(h.faction)) continue;
     const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted }; const hd = h.minutes || 15;
     if (h.at) { const st = hm(h.at); flex(hb, hd, { minStart: st, maxEnd: st + hd + 20 }) || flex(hb, hd, { minStart: st - 30, maxEnd: st + hd + 90 }) || flex(hb, hd, {}); }
     else if (h.when === 'morning') flex(hb, hd, { maxEnd: 12 * 60 }) || flex(hb, hd, {});
@@ -573,8 +578,11 @@ export function buildDay(s, date, ctx = {}) {
   for (const b of blocks) { const m = MV[b.id]; if (m?.start != null && b.kind !== 'class' && b.kind !== 'sleep') { const dur = b.end - b.start; b.start = m.start; b.end = m.start + dur; b.moved = true; } }
   if (Object.keys(MV).length) blocks.sort((a, b) => a.start - b.start);
   const HL = s.highlight?.[date]; for (const b of blocks) if (HL && b.id === HL) b.highlight = true;
+  // «Cambiar por…»: mismo hueco y misma casilla, otra forma de hacerlo
+  const SWP = s.swaps?.[date] || {};
+  for (const b of blocks) { const x = SWP[b.id]; if (x?.title && b.checkable) { b.was = b.title; b.title = x.title; b.detail = x.detail || ''; b.end = Math.min(b.end, b.start + Math.max(5, Number(x.min) || 0)); b.swapped = true; } if (b.critical && b.faction && FP[b.faction] === 'soft' && !['exam', 'class'].includes(b.kind) && !b.taskId) b.critical = false; }
   // suplementos (creatina, vitaminas…): un recordatorio corto cada uno, en el momento que elijas
-  for (const sp of s.supps || []) { if (s.deleted?.[sp.id] || (sp.days?.length && !sp.days.includes(dow))) continue;
+  for (const sp of s.supps || []) { if (s.deleted?.[sp.id] || (sp.from && date < sp.from) || (sp.days?.length && !sp.days.includes(dow))) continue;
     const g = blocks.find(b => b.id === 'gym' || b.kind === 'gym'); const mealAt = (id) => blocks.find(b => b.id === id)?.start;
     let at = null; const w = sp.when || 'wake';
     if (w === 'at' && sp.at) at = hm(sp.at); else if (w === 'wake') at = (W ? wake + 15 : hm(P.dayStart || '08:30')); else if (w === 'breakfast') at = mealAt('breakfast') ?? (W ? wake + 30 : 9 * 60);
@@ -769,6 +777,8 @@ export function recommendations(s, date, ctx = {}) {
     const left = diffDays(t.date, date);
     if (left > 2 && left <= 10 && !(t.sessions >= 8)) add({ id: `exam8-${t.id}`, title: `${t.subject || t.title} en ${left} días`, body: '¿Subir a 8 sesiones de estudio?', action: { type: 'setSessions', taskId: t.id, value: 8 } });
   }
+  for (const g of goalAdvice(s, date)) add(g);
+  if (suppGate(s, date).ok) for (const x of suppAdvice(s, date, ctx).slice(0, 2)) add({ id: x.id, title: x.t, body: x.b, action: x.add ? { type: 'suppAdd', bank: x.add } : { type: 'go', route: 'supps' } });
   return recs;
 }
 
@@ -1209,6 +1219,10 @@ export function mergeStates(remote, local) {
   { const rb = new Map((remote.reading?.books || []).map(b => [b.id, b])); out.reading.books = out.reading.books.map(b => { const r = rb.get(b.id); return r && (r.updatedAt || 0) > (b.updatedAt || 0) ? r : b; }); }
   out.focus = { sessions: byId(remote.focus?.sessions, local.focus?.sessions), active: (local.focus?.at || 0) >= (remote.focus?.at || 0) ? local.focus?.active || null : remote.focus?.active || null, at: Math.max(local.focus?.at || 0, remote.focus?.at || 0) };
   out.metrics = {}; for (const m of new Set([...Object.keys(remote.metrics || {}), ...Object.keys(local.metrics || {})])) out.metrics[m] = byId(remote.metrics?.[m], local.metrics?.[m], x => x.date);
+  const newer = (a = [], b = []) => { const R = new Map((a || []).map(x => [x.id, x])); return byId(a, b).map(x => { const r = R.get(x.id); return r && (r.updatedAt || 0) > (x.updatedAt || 0) ? r : x; }); };
+  for (const k of ['supps', 'places', 'diets', 'dietPlan', 'trips', 'meetings', 'gifts', 'delegated', 'programs']) if (remote[k] || local[k]) out[k] = newer(remote[k], local[k]);
+  for (const k of ['swaps', 'moves']) if (remote[k] || local[k]) { out[k] = { ...(remote[k] || {}) }; for (const [d, v] of Object.entries(local[k] || {})) out[k][d] = { ...(out[k][d] || {}), ...v }; }
+  for (const k of ['highlight', 'classChanges', 'health']) if (remote[k] || local[k]) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   for (const k of ['extraBlocks', 'overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   out.updatedAt = Math.max(remote.updatedAt || 0, local.updatedAt || 0);
   return out;
@@ -1634,6 +1648,7 @@ export function reviewDraft(s, monday, ctx = {}) {
     for (const m of meets.filter(m => m.kind === 'entrevista')) lines.push({ k: 'entrevista', t: `${prettyDate(d)}: entrevista ${m.with ? 'con ' + m.with : ''}. Te reservo preparación el día antes.` });
   }
   for (const t of s.trips || []) if (!s.deleted?.[t.id] && t.from <= addDays(monday, 6) && t.to >= monday) lines.push({ k: 'viaje', t: `Viaje a ${t.dest} (${prettyDate(t.from, { dow: false })} – ${prettyDate(t.to, { dow: false })}): esos días van en modo viaje.` });
+  for (const x of suppAdvice(s, monday, ctx).filter(x => /^sup-(rev|rest|prot|caf)/.test(x.id)).slice(0, 2)) lines.push({ k: 'supl', t: `${x.t}. ${x.b}` });
   const debt = sleepDebt(ctx, addDays(monday, -1)); if (debt && debt.hours >= 4) lines.push({ k: 'sueno', t: `Arrastras ${String(debt.hours).replace('.', ',')} h de deuda de sueño: esta semana prioriza acostarte a tu hora.` });
   for (const u of levelUps(s, monday).slice(0, 2)) lines.push({ k: 'subir', t: u.t, up: u });
   return { lines, loads, comp: comp.pct };
