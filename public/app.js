@@ -270,20 +270,21 @@ function dayT(p, n) {
 function skyScene(p, n) {
   const f = dayT(p, n); const k = skyColors(n.date, n.min); const t = f(n.min); const out = n.min < f.a || n.min > f.b; const [sx, sy] = out ? [82, 26] : arcPt(t);
   const ini = (S.profile.name || '·').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  const beads = p.blocks.filter(b => b.checkable && b.kind !== 'plan' && b.kind !== 'supp').map(b => { const [x, y] = arcPt(f(b.start)); const dn = E.isDoneLike(b.status); const now_ = b.start <= n.min && b.end > n.min;
-    return `<i class="bead ${dn ? 'on' : b.end <= n.min ? 'miss' : ''} ${now_ ? 'cur' : ''}" data-b="${esc(b.id)}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${fc(b.faction)}" title="${E.fmt(b.start)} ${esc(b.title)}"></i>`; }).join('');
+  // solo una marca fina en lo principal: lo crítico y lo que has elegido como importante
+  const seen = new Set(); const beads = p.blocks.filter(b => b.checkable && (b.critical || b.highlight) && !['plan', 'close', 'wake', 'supp'].includes(b.kind) && b.id !== 'wake' && !seen.has(b.title) && seen.add(b.title)).slice(0, 5).map(b => { const [x, y] = arcPt(f(b.start)); return `<i class="mark" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${E.fmt(b.start)} ${esc(b.title)}"></i>`; }).join('');
+  arcBlocks = p.blocks.filter(b => b.checkable && b.kind !== 'plan').map(b => [arcPt(f(b.start))[0], b.id]);
   return `<section class="sky ${k.night ? 'isnight' : ''}" style="--sx:${sx.toFixed(2)}%;--sy:${sy.toFixed(2)}%">${k.night ? '<div class="stars"></div>' : ''}
     <div class="skytop"><div><b>${esc(E.prettyDate(n.date).replace(/^./, x => x.toUpperCase()))}</b><span>${esc(cheer(p, n))}</span></div><button class="skyb" data-go="coach" aria-label="Coach">${svgS(I.spark, 18)}</button><button class="skyb" data-go="ajustes" aria-label="Ajustes">${esc(ini)}</button></div>
     <div id="live">${liveCard(p, n)}</div>
     <div class="arc" id="arc" role="img" aria-label="Tu día de ${E.fmt(f.a)} a ${E.fmt(f.b)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="a0" d="${arcPath(0, 1)}"/>${!out && t > 0 ? `<path class="a1" d="${arcPath(0, t)}"/>` : ''}</svg>${beads}<div class="${k.sun ? 'sun' : 'moon'}"></div></div>
   </section><!--sheet-->`;
 }
-let earlierOpen = false;
+let earlierOpen = false, arcBlocks = [];
 function wireArc() {
   const ed = $('.earlier'); if (ed) ed.ontoggle = () => { earlierOpen = ed.open; };
   const el = $('#arc'); if (!el) return;
-  el.onclick = (e) => { const r = el.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100; let best = null, bd = 99; for (const b of el.querySelectorAll('.bead')) { const q = Math.abs(parseFloat(b.style.left) - x); if (q < bd) { bd = q; best = b; } }
-    if (!best) return; const id = best.dataset.b; expanded = now().date + id; draw(); document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  el.onclick = (e) => { const r = el.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100; const best = arcBlocks.slice().sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0];
+    if (!best) return; const id = best[1]; expanded = now().date + id; draw(); document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 }
 function vitals(p, n) {
   const pr = E.dayProgress(S, p); const w = SERVER.whoop; const rec = p.recovery || (w?.recovery?.date === n.date ? w.recovery : null); const sl = p.sleep || (w?.sleep?.date === n.date ? w.sleep : null); const fw = E.focusWeek(S, n.date);
@@ -1368,6 +1369,9 @@ function suppProgram(n) {
   if (!g.ok) h += `<div class="card advice"><b>${g.why === 'faltan' ? 'Monta tu programa' : 'Primero, tu médico'}</b><p>${g.t}</p><button class="btn ${g.why === 'faltan' ? 'primary' : ''}" data-a="health">${g.why === 'faltan' ? 'Contestar' : 'Cambiar mis respuestas'}</button></div>`;
   for (const x of adv) { const b = x.add || x.see ? B.SUPPS.find(z => z.id === (x.add || x.see)) : null;
     h += `<div class="card advice"><b>${esc(x.t)}</b><p>${esc(x.b)}</p><div class="btns">${x.add ? `<button class="btn primary" data-a="supp-add" data-id="${x.add}">Añadir${B.suppStart(S, n.date) > n.date ? ' desde el ' + E.prettyDate(B.suppStart(S, n.date), { dow: false }) : ''}</button>` : ''}${b ? `<button class="btn" data-a="supp-info" data-id="${b.id}">Cuánto y cómo</button>` : ''}${x.keep ? `<button class="btn primary" data-a="supp-keep" data-id="${x.keep}">Seguir</button>` : ''}${x.move ? `<button class="btn" data-a="supp-edit" data-id="${x.move}">Cambiar hora</button>` : ''}${x.stop ? `<button class="btn" data-a="supp-stop" data-id="${x.stop}">Dejarlo</button>` : ''}</div></div>`; }
+  { let P = []; try { P = plan(n.date < (E.startDate(S) || '') ? E.startDate(S) : n.date).blocks; } catch { }
+    for (const b of P.filter(b => b.spaced || b.warn)) h += `<div class="card advice"><b>${esc(b.title)}, a las ${E.fmt(b.start)}</b><p>${b.spaced ? `La he movido a esta hora para separarla ${b.spaced}.` : esc(b.warn) + '. La hora la fijaste tú, así que no la toco.'}</p></div>`;
+    for (const b of P.filter(b => b.late)) h += `<div class="card advice"><b>${esc(b.title)}, a las ${E.fmt(b.start)}</b><p>Con tu hora de dormir, el último café mejor antes de las ${E.fmt(b.late)}.</p></div>`; }
   if (SP.length) h += `<div class="list">${SP.map(x => `<button class="li" style="width:100%;text-align:left" data-a="supp-edit" data-id="${x.id}"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${[esc(x.dose || ''), x.when === 'at' ? 'a las ' + x.at : (SW[x.when] || '').toLowerCase(), x.from && x.from > n.date ? 'desde el ' + E.prettyDate(x.from, { dow: false }) : ''].filter(Boolean).join(', ')}</div></div><span class="chev">›</span></button>`).join('')}</div>`;
   h += `<div class="list">${B.SUPPS.filter(b => !B.hasSupp(S, b)).map(b => `<button class="li" style="width:100%;text-align:left" data-a="supp-info" data-id="${b.id}"><div class="grow"><b>${b.name}</b><div class="sub">${b.para}</div></div>${lvlDots(b.lvl)}</button>`).join('')}</div>
     <div class="sub" style="margin:10px 4px">Los puntos indican cuánta evidencia hay. Se revisa cada 4 semanas con tu peso, tu sueño y lo que entrenas. Es información general, no un diagnóstico: el Whoop no detecta carencias, eso lo dice una analítica.</div>`;
@@ -1376,7 +1380,7 @@ function suppProgram(n) {
 function suppInfo(id) {
   const b = B.SUPPS.find(x => x.id === id), n = now(), g = B.suppGate(S, n.date), k = E.bodyStats(S, n.date, ctx()).last?.v; let bed = null; try { bed = plan(n.date).bed; } catch { } const own = B.hasSupp(S, b); const st = B.suppStart(S, n.date);
   sheet(`<h3>${b.name}</h3><div class="row" style="gap:8px;margin:2px 0 14px">${lvlDots(b.lvl)}<span class="sub">${B.LVL[b.lvl]}</span></div>
-    <div class="facts"><div><span>Para qué</span><p>${b.para}</p></div>${g.ok && !b.medical ? `<div><span>Cuánto</span><p><b>${b.dose(k)}</b></p></div>` : ''}<div><span>Cómo</span><p>${g.ok || b.medical ? b.how(k, { bed }) : g.t}</p></div>${g.ok || !/mg/.test(b.ojo) ? `<div><span>Ojo</span><p>${b.ojo}</p></div>` : ''}<div><span>Fuentes</span><p>${B.srcOfSupp(b).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(', ')}</p></div></div>
+    <div class="facts"><div><span>Para qué</span><p>${b.para}</p></div>${g.ok && !b.medical ? `<div><span>Cuánto</span><p><b>${b.dose(k)}</b></p></div>` : ''}<div><span>Cómo</span><p>${g.ok || b.medical ? b.how(k, { bed }) : g.t}</p></div>${b.junta ? `<div><span>Con qué juntarlo y con qué no</span><p>${b.junta}</p></div>` : ''}${g.ok || !/mg/.test(b.ojo) ? `<div><span>Ojo</span><p>${b.ojo}</p></div>` : ''}<div><span>Fuentes</span><p>${B.srcOfSupp(b).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(', ')}</p></div></div>
     <div style="margin-top:18px">${own ? `<button class="btn block" data-a="supp-edit" data-id="${own.id}">Ya lo tomas: editar</button>` : b.medical ? '' : b.key && g.ok ? '<div class="sub">Úsalo solo los días clave. Por eso no lo pongo a diario en tu plan.</div>' : g.ok ? `<button class="btn primary block" data-a="supp-add" data-id="${b.id}">Añadir${st > n.date ? ' desde el ' + E.prettyDate(st, { dow: false }) : ' a mi día'}</button>` : `<button class="btn primary block" data-a="health" data-id="${b.id}">${g.why === 'faltan' ? 'Contestar cuatro preguntas' : 'Cambiar mis respuestas'}</button>`}</div>`);
 }
 function healthSheet(then) {

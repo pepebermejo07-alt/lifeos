@@ -202,8 +202,9 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 
 ## 7b10. El cielo, suplementos y «Cambiar por…»
 
-- **Hoy es un cielo.** Los colores siguen la salida y la puesta de sol de Madrid de ese día. El sol o la luna recorre tu jornada, y cada punto del arco es un bloque: relleno si está hecho. Toca el arco para ir a ese bloque.
+- **Hoy es un cielo.** Los colores siguen la salida y la puesta de sol de Madrid de ese día. El sol o la luna recorre tu jornada, y las marcas finas son lo principal del día. Toca el arco para ir a ese bloque.
 - **Suplementos** (Salud → Cuerpo). Contestas tu fecha de nacimiento y tres preguntas de salud, y ves qué sirve, cuánto y cuándo, con fuentes. Con menos de 18 años, enfermedad o medicación no se proponen cantidades. Cada 4 semanas se revisa. No sustituye a un médico.
+- **Qué no juntar.** Si apuntas un café como hábito, la creatina se mueve sola para quedar a una hora de distancia. El hierro, a dos horas del café, el té y los lácteos. Si fijaste tú la hora, solo te aviso. También te digo si un café cae tarde para tu sueño.
 - **Cambiar por…** (abre un bloque). Otra forma de hacerlo que cuenta igual: rutina en casa u hotel, estudio corto, cinco páginas…
 - **Tengo hambre** (Salud → Nutrición). Opciones rápidas ordenadas según la proteína que llevas.
 - **Dieta para unos días** (Mis dietas → Unos días). Al terminar vuelve la de siempre.

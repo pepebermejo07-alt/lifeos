@@ -3,19 +3,44 @@ import { addDays, diffDays, bodyStats, metricValue, programsOf, goalProgress, ex
 const es = (x) => String(x).replace('.', ',');
 const SRC = {
   aesan: ['AESAN 2024', 'https://www.murciasalud.es/preevid/26471'], issn: ['ISSN', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7871530/'], ods: ['NIH, suplementos y ejercicio', 'https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/'],
+  crecaf: ['Elosegui 2022, creatina y cafeína', 'https://pubmed.ncbi.nlm.nih.gov/35016154/'], odsD: ['NIH, vitamina D', 'https://ods.od.nih.gov/factsheets/vitamind-consumer/'], coffeeFe: ['Morck 1983, café y hierro', 'https://pubmed.ncbi.nlm.nih.gov/6402915/'],
   efsaCaf: ['EFSA, cafeína', 'https://www.efsa.europa.eu/en/topics/topic/caffeine'], gard: ['Gardiner 2023', 'https://pubmed.ncbi.nlm.nih.gov/36870101/'], endo: ['Endocrine Society 2024', 'https://www.endocrine.org/clinical-practice-guidelines/vitamin-d-for-prevention-of-disease'], efsaUl: ['EFSA, límites máximos', 'https://www.efsa.europa.eu/en/topics/topic/dietary-reference-values'],
 };
+// ───────── Qué no conviene juntar ─────────
+// Se aplica al plan: si dos cosas caen demasiado cerca, se mueve el suplemento (nunca tu café ni una hora que hayas fijado tú)
+const W = (re) => new RegExp(`(^|[^\\p{L}])(${re})(?!\\p{L})`, 'iu');
+const COFFEE = W('caf[eé]s?|cafe[ií]na|espresso|capp?uccino|pre-?entreno|red bull|monster|matcha|bebida energ[eé]tica'), DECAF = /descafeinad|sin cafe[ií]na/i, TEA = W('té|tés|infusi[oó]n(?:es)?'), DAIRY = W('leche|yogur(?:es)?|queso|calcio|skyr|kéfir');
+const about = (b) => `${b.title} ${b.kind === 'meal' ? b.detail || '' : ''}`;
+export const hasCaffeine = (b) => ['habit', 'supp', 'meal', 'reminder', 'fixed', 'task'].includes(b.kind) && COFFEE.test(about(b)) && !DECAF.test(about(b));
+export const PAIRS = [
+  { who: /creatina/i, near: hasCaffeine, gap: 60, con: 'del café' },
+  { who: /hierro|ferros/i, near: (b) => ['habit', 'supp', 'meal', 'reminder', 'fixed'].includes(b.kind) && (COFFEE.test(about(b)) || TEA.test(about(b))), gap: 120, con: 'del café y el té' },
+  { who: /hierro|ferros/i, near: (b) => ['habit', 'supp', 'meal'].includes(b.kind) && DAIRY.test(about(b)), gap: 120, con: 'del calcio y los lácteos' },
+];
+const hits = (b, at, blocks) => PAIRS.filter(p => p.who.test(b.title) && blocks.some(x => x.id !== b.id && p.near(x) && at < x.end + p.gap && at + 2 > x.start - p.gap));
+export function spaceSupps(blocks, supps, bed) {
+  const meal = (id, d) => blocks.find(x => x.id === id)?.start ?? d; const end = bed ?? 23 * 60 + 30;
+  for (const b of blocks.filter(x => x.kind === 'supp')) {
+    const bad = hits(b, b.start, blocks); if (!bad.length) continue; const sp = supps.find(x => 'supp:' + x.id === b.id); const con = bad.map(p => p.con).join(' y ');
+    if (sp?.when === 'at') { b.warn = `Mejor separarla ${con}`; b.detail = [b.detail, b.warn.toLowerCase()].filter(Boolean).join(', '); continue; }
+    const cand = [meal('meal:lunch', 14 * 60), meal('meal:dinner', 21 * 60), ...Array.from({ length: 30 }, (_, i) => b.start + (i + 1) * 30)].filter(t => t > b.start && t < end); const t = cand.find(t => !hits(b, t, blocks).length);
+    if (t == null) { b.warn = `Hoy no hay hueco para separarla ${con}`; continue; }
+    b.start = t; b.end = t + 2; b.spaced = con; b.detail = [b.detail, `separado ${con}`].filter(Boolean).join(', ');
+  }
+  if (bed != null) for (const b of blocks) if (['habit', 'supp'].includes(b.kind) && hasCaffeine(b) && b.start > bed - 530) { b.late = bed - 530; b.detail = [b.detail, `para dormir bien, mejor antes de las ${fmt(b.late)}`].filter(Boolean).join(', '); }
+}
 // lvl: 3 sólida · 2 útil en casos concretos · 1 poca
 export const SUPPS = [
   { id: 'creatina', name: 'Creatina', lvl: 3, para: 'Fuerza y potencia en el gym. En carrera de fondo aporta poco.', when: 'breakfast', dose: () => '3,4 g de monohidrato',
-    how: (k) => `Todos los días, también los que no entrenas. No hace falta fase de carga. La hora casi da igual: elige una que no se te olvide.${k ? ` La ISSN maneja 3–5 g al día; aquí uso el límite de la AESAN: 3 g de creatina, que son 3,4 g de monohidrato.` : ''}`, ojo: 'En el primer mes puedes subir 1–2 kg de agua: no es grasa. No la tomes con enfermedad renal.', src: ['aesan', 'issn', 'ods'] },
+    how: (k) => `Todos los días, también los que no entrenas. No hace falta fase de carga. La hora casi da igual: elige una que no se te olvide.${k ? ` La ISSN maneja 3–5 g al día; aquí uso el límite de la AESAN: 3 g de creatina, que son 3,4 g de monohidrato.` : ''}`, ojo: 'En el primer mes puedes subir 1–2 kg de agua: no es grasa. No la tomes con enfermedad renal.', junta: 'Café: algunos estudios ven que tomarla a diario con cafeína le resta efecto y puede sentar mal al estómago; otros no ven nada. Por precaución la separo 1 hora de tu café.', src: ['aesan', 'issn', 'ods', 'crecaf'] },
   { id: 'proteina', name: 'Proteína en polvo', lvl: 3, para: 'Solo si con la comida no llegas a tu proteína.', when: 'postgym', rest: true, dose: () => 'Un cazo, según la etiqueta',
     how: (k) => `Es comida cómoda, no un extra. ${k ? `Con ${es(k)} kg, el rango para deportistas es de ${Math.round(k * 1.2)} a ${Math.round(k * 2)} g de proteína al día en total.` : 'Apunta tu peso y te digo tu rango diario.'}`, ojo: 'Si ya llegas comiendo, no añade nada.', src: ['ods'] },
   { id: 'cafeina', key: true, name: 'Cafeína antes de entrenar', lvl: 3, para: 'Carreras y series. En pesas ayuda menos.', when: 'pregym', dose: (k) => `Hasta ${Math.min(200, Math.round((k || 60) * 3 / 10) * 10)} mg de una vez`,
     how: (k, c) => `Entre 15 y 60 minutos antes.${c?.bed ? ` Con tu hora de dormir, el último café antes de las ${fmt(c.bed - 530)} y un preentreno antes de las ${fmt(c.bed - 792)}.` : ''}`, ojo: 'Máximo 400 mg al día sumando café y bebidas. Si duermes mal, quítala antes que nada.', src: ['efsaCaf', 'gard', 'ods'] },
   { id: 'remolacha', key: true, name: 'Zumo de remolacha', lvl: 2, para: 'Carreras y pruebas de resistencia.', when: 'pregym', dose: () => '500 ml', how: () => 'Unas 2,5–3 horas antes de la carrera. Pruébalo en un entreno, nunca por primera vez el día de la prueba.', ojo: 'Puede teñir la orina de rosa; es inofensivo.', src: ['ods'] },
   { id: 'betaalanina', name: 'Beta-alanina', lvl: 2, para: 'Esfuerzos intensos de 1 a 4 minutos. Los resultados son desiguales.', when: 'lunch', dose: () => '4 g al día, en tomas de 2 g', how: () => 'Con las comidas, al menos 2–4 semanas.', ojo: 'Suele dar hormigueo. No hay datos de seguridad más allá de un año.', src: ['ods'] },
-  { id: 'vitd', name: 'Vitamina D', lvl: 1, para: 'Solo si una analítica o tu médico dicen que te falta.', medical: true, how: () => 'En adultos sanos de menos de 50 años no se recomienda tomarla por sistema ni medirla por rutina.', ojo: 'El Whoop no detecta carencias.', src: ['endo'] },
+  { id: 'vitd', name: 'Vitamina D', lvl: 1, para: 'Solo si una analítica o tu médico dicen que te falta.', medical: true, how: () => 'En adultos sanos de menos de 50 años no se recomienda tomarla por sistema ni medirla por rutina.', junta: 'Si te la recetan, con una comida que lleve algo de grasa: se absorbe mejor.', ojo: 'El Whoop no detecta carencias.', src: ['endo', 'odsD'] },
+  { id: 'hierro', name: 'Hierro', lvl: 1, para: 'Solo si una analítica dice que te falta.', medical: true, how: () => 'Nunca por tu cuenta: tomarlo sin necesitarlo puede hacer daño. Si te lo recetan, sigue esa pauta.', junta: 'El café y el té frenan su absorción, y el café también si lo tomas una hora después. El calcio puede hacer lo mismo. Por eso lo separo 2 horas. Con fruta o algo con vitamina C se absorbe mejor.', ojo: 'El cansancio tiene muchas causas: primero, analítica.', src: ['coffeeFe'] },
   { id: 'magnesio', name: 'Magnesio', lvl: 1, para: 'Se vende para dormir y para los calambres; sin carencia, hay poca prueba.', medical: true, how: () => 'Primero, comida: frutos secos, legumbres, verdura de hoja.', ojo: 'De suplementos, no más de 250 mg al día.', src: ['efsaUl'] },
 ];
 export const LVL = { 3: 'Evidencia sólida', 2: 'Útil en casos concretos', 1: 'Poca evidencia' };

@@ -2,7 +2,7 @@
 // v2: todo lo define el usuario. El plan solo existe cuando la semana está planificada y aprobada.
 
 // ───────────────────────── catálogo ─────────────────────────
-import { suppAdvice, suppGate, goalAdvice } from './bank.js';
+import { suppAdvice, suppGate, goalAdvice, spaceSupps } from './bank.js';
 // Dieta para unos días concretos (exámenes, viaje, volumen…): manda sobre la de siempre
 export function dietOn(s, date) { const x = (s.dietPlan || []).find(p => !s.deleted?.[p.id] && p.from <= date && p.to >= date); return x ? (s.diets || []).find(d => d.id === x.dietId && !s.deleted?.[d.id]) || null : null; }
 export const PALETTE = ['#FF6B6B', '#F5A524', '#FACC15', '#4ADE80', '#2DD4BF', '#5AA9FF', '#A78BFA', '#F472B6', '#A1A1AA'];
@@ -591,6 +591,7 @@ export function buildDay(s, date, ctx = {}) {
     else if (w === 'pregym') { if (!g) { if (!sp.restDays) continue; at = (W ? wake + 30 : 9 * 60); } else at = Math.max(0, g.start - 30); }
     if (at == null) continue; push({ id: `supp:${sp.id}`, kind: 'supp', start: at, end: at + 2, title: sp.name, detail: sp.dose || '', faction: mf(s, 'nutrition'), checkable: true, critical: false });
   }
+  spaceSupps(blocks, s.supps || [], W && sleepOn(s, date) ? bed : null);
   blocks.sort((a, b) => a.start - b.start);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
   const shown = blocks.filter(b => !b.ghost); const SN = W && sleepOn(s, nextDate);
@@ -954,7 +955,7 @@ export function parseCapture(text, s, today) {
     return { kind: 'supp', name, dose, when: w, at: time };
   }
   // «café 15 min todas las mañanas», «meditar 10 min cada noche» → hábito
-  if ((m = t.match(/\b(todas las|cada)\s+(mananas|manana|tardes|tarde|noches|noche)\b/)) || /\b(cada dia|todos los dias|a diario)\b/.test(t) && !/a las \d|\d[:h.]\d{2}/.test(t)) {
+  if ((m = t.match(/\b(todas las|cada)\s+(mananas|manana|tardes|tarde|noches|noche)\b/)) || /\b(cada dia|todos los dias|a diario)\b/.test(t) && !/\d{1,2}([:h.]\d{2})?\s*(-|a|hasta)\s*(las\s*)?\d{1,2}([:h.]\d{2})?\b/.test(t)) {
     const w = m ? (m[2].startsWith('man') ? 'morning' : m[2].startsWith('tard') ? 'evening' : 'night') : null; const atM = t.match(/a las (\d{1,2})(?:[:h.](\d{2}))?/);
     if (!minutes) return { kind: 'error', msg: `¿Cuánto tiempo le dedicas? Por ejemplo: «${raw.split(' ')[0]} 10 min ${m ? m[0] : 'cada día'}».` };
     return { kind: 'habit', title: cleanTitle(raw.replace(/\b(todas las|cada)\s+(mañanas|mañana|tardes|tarde|noches|noche)\b/i, '').replace(/\b(cada día|todos los días|a diario)\b/i, '')) || 'Hábito', minutes: minutes || 15, when: w, at: atM ? `${String(atM[1]).padStart(2, '0')}:${atM[2] || '00'}` : null };
@@ -992,6 +993,7 @@ function findDate(t, today) {
 // Quita de la frase las fechas, horas y palabras de tipo para dejar un título limpio
 function cleanTitle(raw) {
   let x = ' ' + raw + ' ';
+  x = x.replace(/\s(cada d[ií]a|a diario)(?=\s)/gi, ' ');
   const R = [new RegExp('\\s(el|del|para el|hasta el)?\\s*\\d{1,2}\\s*(de\\s*)?' + MRE.replace('(', '(?:') + '(\\s*(de\\s*)?\\d{4})?', 'gi'), /\s(el|del|para el)?\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?/gi,
     /\s(de|desde)?\s*(las\s*)?\d{1,2}([:h.]\d{2})?\s*(-|a|hasta)\s*(las\s*)?\d{1,2}([:h.]\d{2})?h?(?=\s)/gi, /\s(a las|sobre las|las)\s*\d{1,2}([:h.]\d{2})?h?/gi, /\s(a las|a la)(?=\s*$)/gi, /\s\d{1,2}[:h.]\d{2}h?/gi, /\s\d{1,2}h(?=\s)/gi,
     /\s(el|este|esta|el proximo|el próximo)?\s*(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)(\s+(que viene|próximo|proximo))?/gi, /\s(todos los|todas las|cada)(\s+(días|dias|y|,))*\s*/gi,
