@@ -254,6 +254,8 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--labe
 .water { display: flex; gap: 6px; align-items: flex-end; height: 38px; }
 .water i { flex: 1; border-radius: 4px; background: var(--fill2); height: 100%; }
 .water i.on { background: #5AC8FA; }
+.extip { font-size: 14px; font-weight: 600; margin-top: 4px; color: var(--label2, var(--label)); }
+.extip.up { color: var(--green); } .extip.down { color: var(--orange); }
 .sets { display: grid; grid-template-columns: 1fr 72px 72px; gap: 8px; align-items: center; margin-top: 8px; }
 .sets .field { padding: 10px; text-align: center; font-size: 16px; }
 .daytabs { display: flex; gap: 6px; margin-bottom: 12px; }

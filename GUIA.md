@@ -231,6 +231,10 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Artículo semanal**: en Programas puedes poner el día de cada paso, por ejemplo «Escribir 90 miércoles».
 
 - **Libro del mes**: escribe en Hoy «libro Sapiens 450 páginas». Reparte las páginas hasta fin de mes: más en días libres, menos con muchas clases o exámenes cerca, nada el día del examen. Si acabas antes, el siguiente tiene hasta el final del mes que viene.
+- **Algo que dura un tiempo**: «pádel los martes a las 19 durante 6 semanas», «meditar 10 min cada día hasta el 30 de marzo». Al llegar la fecha desaparece solo.
+- **Pesos**: al marcar el gimnasio como hecho se abre la hoja de series. Con eso te dice si subir, repetir o bajar.
+- **Mi dinero**: los saldos de tus cuentas, que actualizas en un paso. Las aportaciones que hace el banco solo se apuntan solas.
+- **Bloqueo en el iPad**: crea en el iPad la misma automatización de Atajos que en el iPhone.
 
 ## 7c. Atajos y Siri
 

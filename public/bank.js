@@ -18,12 +18,12 @@ export const PAIRS = [
   { who: /hierro|ferros/i, near: (b) => ['habit', 'supp', 'meal'].includes(b.kind) && DAIRY.test(about(b)), gap: 120, con: 'del calcio y los lácteos' },
 ];
 const hits = (b, at, blocks) => PAIRS.filter(p => p.who.test(b.title) && blocks.some(x => x.id !== b.id && p.near(x) && at < x.end + p.gap && at + 2 > x.start - p.gap));
-export function spaceSupps(blocks, supps, bed) {
+export function spaceSupps(blocks, supps, bed, home = () => true) {
   const meal = (id, d) => blocks.find(x => x.id === id)?.start ?? d; const end = bed ?? 23 * 60 + 30;
   for (const b of blocks.filter(x => x.kind === 'supp')) {
     const bad = hits(b, b.start, blocks); if (!bad.length) continue; const sp = supps.find(x => 'supp:' + x.id === b.id); const con = bad.map(p => p.con).join(' y ');
     if (sp?.when === 'at') { b.warn = `Mejor separarla ${con}`; b.detail = [b.detail, b.warn.toLowerCase()].filter(Boolean).join(', '); continue; }
-    const cand = [meal('meal:lunch', 14 * 60), meal('meal:dinner', 21 * 60), ...Array.from({ length: 30 }, (_, i) => b.start + (i + 1) * 30)].filter(t => t > b.start && t < end); const t = cand.find(t => !hits(b, t, blocks).length);
+    const cand = [meal('meal:lunch', 14 * 60), meal('meal:dinner', 21 * 60), ...Array.from({ length: 30 }, (_, i) => b.start + (i + 1) * 30)].filter(t => t > b.start && t < end); const t = cand.find(t => home(t) && !hits(b, t, blocks).length);
     if (t == null) { b.warn = `Hoy no hay hueco para separarla ${con}`; continue; }
     b.start = t; b.end = t + 2; b.spaced = con; b.detail = [b.detail, `separado ${con}`].filter(Boolean).join(', ');
   }
