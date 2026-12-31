@@ -230,6 +230,8 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Bloqueo solo por tus hábitos críticos**: Ajustes, Bloqueo. Si a la hora elegida no están hechos, las apps que vigilas se bloquean.
 - **Artículo semanal**: en Programas puedes poner el día de cada paso, por ejemplo «Escribir 90 miércoles».
 
+- **Libro del mes**: escribe en Hoy «libro Sapiens 450 páginas». Reparte las páginas hasta fin de mes: más en días libres, menos con muchas clases o exámenes cerca, nada el día del examen. Si acabas antes, el siguiente tiene hasta el final del mes que viene.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

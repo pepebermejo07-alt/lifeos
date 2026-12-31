@@ -925,6 +925,7 @@ export function parseCapture(text, s, today, nowMin = logicalNow(localNow(s?.pro
   if (REM_RE.test(raw)) return parseReminder(raw, today, nowMin);
   if (!raw || !/[a-z0-9]/i.test(t)) return { kind: 'none' };
   if (/^(salgo|fiesta|me voy de fiesta)/.test(t)) return { kind: 'party' };
+  { const b = raw.match(/^(?:nuevo\s+)?libro(?:\s+(?:de|del mes)\s*(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)?\s*:)?\s*:?\s+(.+?)[\s,]+(\d{2,4})\s*(?:p[aá]g(?:inas?|s)?\.?|p\.?)$/i); if (b) return { kind: 'book', title: b[1].replace(/^["«“]|["»”]$/g, '').trim(), pages: Number(b[2]) }; }
   let m;
   if ((m = t.match(/^agua\s*(\d+)/))) return { kind: 'water', ml: Number(m[1]) < 10 ? Number(m[1]) * 1000 : Number(m[1]) };
   // comidas: solo para apuntar lo que ya has comido («cena: pasta», «he cenado pasta», «ayer cené pizza»)
@@ -1067,6 +1068,7 @@ export function applyCapture(s, x, date) {
   if (x.kind === 'event' && (s.extraBlocks?.[x.date] || []).some(b => norm(b.title) === norm(x.title) && b.start === x.start)) return `${x.title} ya estaba apuntado.`;
   if (x.kind === 'event') { s.extraBlocks ??= {}; (s.extraBlocks[x.date] ??= []).push({ id: 'cap:' + uid(), kind: 'fixed', title: x.title, start: x.start, minutes: x.minutes, placeId: x.placeId || undefined }); return `${x.title}: ${prettyDate(x.date, { dow: true })} a las ${x.start}${x.placeName ? ` en ${x.placeName}, con su ida y vuelta` : ''}.`; }
   if (x.kind === 'recurring' && (s.recurring || []).some(r => !s.deleted?.[r.id] && norm(r.title) === norm(x.title) && r.start === x.start && String(r.days) === String(x.days))) return `${x.title} ya está en tu semana.`;
+  if (x.kind === 'book') { const L = readingOf(s).books; const o = L.find(b => !s.deleted?.[b.id] && norm(b.title) === norm(x.title)); if (o) { o.pages = x.pages; o.updatedAt = Date.now(); return `${o.title}: ${x.pages} páginas.`; } const busy = L.some(b => b.status === 'reading' && !s.deleted?.[b.id]); L.push({ id: uid(), title: x.title, author: '', pages: x.pages, cur: 0, status: busy ? 'queue' : 'reading', start: busy ? undefined : date, cover: '', updatedAt: Date.now() }); return busy ? `${x.title}, para cuando acabes el actual.` : `${x.title}, ${x.pages} páginas. Te las reparto por días.`; }
   if (x.kind === 'supp') { s.supps ??= []; if (s.supps.some(p => !s.deleted?.[p.id] && norm(p.name) === norm(x.name))) return `${x.name} ya está en tus suplementos.`; s.supps.push({ id: uid(), name: x.name, dose: x.dose, when: x.when, at: x.at || undefined }); const W2 = { wake: 'al levantarte', breakfast: 'con el desayuno', lunch: 'con la comida', dinner: 'con la cena', bed: 'antes de dormir', postgym: 'después del gym', pregym: 'antes del gym', at: 'a las ' + x.at }; return `${x.name}${x.dose ? ' ' + x.dose : ''}: te aviso ${W2[x.when]}. Lo cambias en Salud → Cuerpo.`; }
   if (x.kind === 'habit') { s.habits ??= []; if (s.habits.some(h => norm(h.title) === norm(x.title))) return `${x.title} ya es un hábito.`; s.habits.push({ id: uid(), title: x.title, minutes: x.minutes, when: x.when === 'night' ? 'night' : x.when || undefined, at: x.at || undefined, faction: null, critical: false }); if (s.modules?.habits) s.modules.habits.on = true; return `Nuevo hábito: ${x.title}, ${x.minutes} min${x.at ? ' a las ' + x.at : x.when === 'morning' ? ' por la mañana' : x.when === 'evening' ? ' por la tarde' : x.when === 'night' ? ' antes de dormir' : ' cada día'}.`; }
   if (x.kind === 'recurring') { s.recurring ??= []; s.recurring.push({ id: uid(), title: x.title, days: x.days, start: x.start, end: x.end, from: x.from || undefined, to: x.to || undefined, placeId: x.placeId || undefined, faction: null, critical: false }); if (x.to) return `${x.title}: a las ${x.start}, del ${prettyDate(x.from, { dow: false })} al ${prettyDate(x.to, { dow: false })}.`; return `${x.title}: cada ${x.days.length === 7 ? 'día' : x.days.map(d => DOWS[d - 1].toLowerCase()).join(', ')} de ${x.start} a ${x.end}.`; }
@@ -1548,22 +1550,33 @@ function runSessionToday(s, p, date, env, ctx) {
 // ───── lectura ─────
 function monthEnd(date) { const [y, m] = date.split('-').map(Number); return isoOf2(new Date(Date.UTC(y, m, 0))); }
 const isoOf2 = (d) => d.toISOString().slice(0, 10);
+// Cuánto cabe leer un día: más si está libre, menos con muchas clases, poco cerca de un examen y nada el día del examen
+export function readRoom(s, d) {
+  const ex = (s.tasks || []).filter(t => ['examen', 'parcial'].includes(t.type) && t.date && !s.deleted?.[t.id] && t.date >= d).map(t => diffDays(t.date, d)); const near = ex.length ? Math.min(...ex) : 99;
+  if (near === 0) return 0; if (near <= 2) return .25; if (near <= 7) return .5;
+  const load = dayInfo(s, d).load; if (load === 'lleno') return .4; if (load === 'libre') return 1.5; if (/^Exámenes/.test(officialDay(s, d)?.uni?.name || '')) return .6;
+  const t = activeTerm(s, d); const h = t ? t.blocks.filter(b => b.dow === isoDow(d)).reduce((a, b) => a + hm(b.end) - hm(b.start), 0) / 60 : 0; return h >= 5 ? .7 : h > 0 ? 1 : 1.5;
+}
 export function readTarget(s, p, date) {
   const c = p.config || {}; const books = s.reading?.books || [];
   let bookId = c.cadence === 'month' ? c.books?.[date.slice(0, 7)] : c.bookId;
   let b = books.find(x => x.id === bookId && !s.deleted?.[x.id]);
+  const nextOne = () => books.find(x => x.status === 'reading' && !s.deleted?.[x.id]) || books.find(x => x.status === 'queue' && !s.deleted?.[x.id]);
+  if (c.cadence === 'month' && (b?.status === 'done' || (!b && books.some(x => x.status === 'done' && x.end?.slice(0, 7) === date.slice(0, 7) && !s.deleted?.[x.id])))) b = nextOne() || b || books.find(x => x.status === 'done' && x.end?.slice(0, 7) === date.slice(0, 7)); // terminado antes de tiempo: sigue el siguiente
   if (!b && c.cadence === 'month') b = books.find(x => x.status === 'reading' && !s.deleted?.[x.id]) || books.find(x => x.status === 'queue' && !s.deleted?.[x.id]);
   if (!b) return { need: 'book' };
-  const deadline = c.cadence === 'month' ? monthEnd(date) : (c.deadline || monthEnd(date));
+  const early = b.status !== 'done' && (books.some(x => x.id !== b.id && x.status === 'done' && x.end?.slice(0, 7) === date.slice(0, 7) && !s.deleted?.[x.id]) || (b.start?.slice(0, 7) === date.slice(0, 7) && Number(b.start.slice(8)) > 20)); // libro empezado a final de mes: tiene hasta el final del siguiente
+  const deadline = c.cadence === 'month' ? (early ? monthEnd(addDays(monthEnd(date), 1)) : monthEnd(date)) : (c.deadline || monthEnd(date));
   const days = c.days?.length ? c.days : [1, 2, 3, 4, 5, 6, 7];
-  let left = 0; for (let d = date; d <= deadline; d = addDays(d, 1)) if (days.includes(isoDow(d))) left++;
+  let left = 0, room = 0; const w0 = readRoom(s, date); for (let d = date; d <= deadline; d = addDays(d, 1)) if (days.includes(isoDow(d))) { left++; room += readRoom(s, d); }
+  const share = (n) => room > 0 ? Math.ceil(n * w0 / room - 1e-9) : Math.ceil(n / Math.max(1, left));
   const todayLog = s.reading?.log?.[date] || 0; const startCur = Math.max(0, (b.cur || 0) - (b.lastLog === date ? (b.todayPages || 0) : 0));
   if (c.unit === 'chapters' && b.chapters) {
-    const cur = b.curCh || 0; const per = Math.max(1, Math.ceil((b.chapters - cur) / Math.max(1, left)));
+    const cur = b.curCh || 0; const per = Math.max(w0 ? 1 : 0, share(b.chapters - cur));
     return { book: b, left, deadline, unit: 'chapters', from: cur + 1, to: Math.min(b.chapters, cur + per), per, min: per * (c.minPerCh || 20), done: cur >= b.chapters };
   }
   if (!b.pages) return { book: b, left, deadline, unit: 'pages', per: c.perDay || 20, from: (b.cur || 0) + 1, to: (b.cur || 0) + (c.perDay || 20), min: 25, done: b.status === 'done' };
-  const per = Math.max(1, Math.ceil((b.pages - startCur) / Math.max(1, left)));
+  const per = Math.max(w0 ? 1 : 0, share(b.pages - startCur));
   return { book: b, left, deadline, unit: 'pages', from: startCur + 1, to: Math.min(b.pages, startCur + per), per, min: Math.max(10, Math.round(per * (c.minPerPage || 1.5))), done: b.status === 'done' || b.cur >= b.pages, todayLog };
 }
 // ───── publicar cada semana ─────
@@ -1591,7 +1604,7 @@ function programsDay(s, date, ctx, env, flex, push, notes) {
       if (p.type === 'read') {
         const r = readTarget(s, p, date); const days = p.config?.days?.length ? p.config.days : [1, 2, 3, 4, 5, 6, 7]; if (!days.includes(isoDow(date))) continue;
         if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Añádelo en Lectura', faction: p.faction, programId: p.id, url: '#/lectura' }, 5); continue; }
-        if (r.done) continue;
+        if (r.done || !r.per) continue;
         const it = { id: `prog:${p.id}:${date}`, kind: 'read', title: `Leer · ${r.book.title}`, detail: r.unit === 'chapters' ? `Capítulo${r.to > r.from ? 's' : ''} ${r.from}${r.to > r.from ? '–' + r.to : ''} · quedan ${r.left} días` : `Pág. ${r.from}–${r.to} · ${r.per} páginas · hasta el ${prettyDate(r.deadline, { dow: false })}`, faction: p.faction, critical: !!p.critical, programId: p.id, readTo: r.to, readUnit: r.unit, bookId: r.book.id };
         flex(it, r.min, p.config?.when === 'night' ? { late: true } : p.config?.when === 'morning' ? { maxEnd: 13 * 60 } : {});
       } else if (p.type === 'write') {
