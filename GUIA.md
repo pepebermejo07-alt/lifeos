@@ -222,6 +222,14 @@ Baja en Hoy y verás las seis métricas de Healthspan que Whoop manda solas, lo 
 
 En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el texto y quedan puestos objetivos, rutinas, hábitos, horario y comidas. Al crear un objetivo que se repite, elige los días y los minutos ahí mismo: el hábito o el gym se crean solos.
 
+### 7b14. Entreno, estudio y artículo a tu medida
+
+- **Ejercicios con peso**: escribe «Press banca 3x8-10 40 kg». Al registrar la sesión sale ese peso; si llegas al tope de repeticiones en todas las series, la siguiente vez te sube el peso.
+- **Día perdido**: la rutina que no hiciste pasa, con su nombre, al siguiente día libre de la semana, dentro del horario del gimnasio.
+- **Repaso de clase**: cada mañana, las asignaturas del día anterior. 30 minutos de base, entre 15 y 60 según tus notas.
+- **Bloqueo solo por tus hábitos críticos**: Ajustes, Bloqueo. Si a la hora elegida no están hechos, las apps que vigilas se bloquean.
+- **Artículo semanal**: en Programas puedes poner el día de cada paso, por ejemplo «Escribir 90 miércoles».
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
