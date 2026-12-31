@@ -225,15 +225,17 @@ function header(eyebrow, title) {
 }
 
 // ───────── HOY ─────────
+// Sin fecha elegida, LifeOS empieza el 1 de enero de la edición (o hoy, si el año ya ha empezado)
+function ensureStart() { if (S.settings.startDate) return; const y = `${ED()}-01-01`, t = now().date; if (!S.setupDone) S.settings.startDate = t < y ? y : t; else if (t < y) S.settings.startDate = y; }
 function viewHoy() {
-  const n = now(); const d = viewDate || n.date; const isToday = d === n.date; const p = plan(d);
+  ensureStart(); const n = now(); const d = viewDate || n.date; const isToday = d === n.date; const p = plan(d);
   const scenic = isToday && !p.paused && !p.unplanned;
   let h = scenic ? skyScene(p, n) : header(E.prettyDate(d), isToday ? `${greet(n.min % 1440)}${first() ? ', ' + first() : ''}` : (d > n.date ? 'Plan' : 'Registro'));
   if (p.paused) {
     const sd = E.startDate(S); const left = sd ? E.diffDays(sd, n.date) : 0;
     h += `<div class="card fade-in"><div class="kicker">${svgS(I.flag, 14)} LifeOS ${String(ED()).slice(2)}</div><h2 style="font-size:24px;margin:10px 0 6px">${sd ? `Empieza el ${E.prettyDate(sd)}` : 'Aún no has elegido fecha de inicio'}</h2>
-      <div class="sub">${sd ? `${left === 1 ? 'Queda 1 día' : `Quedan ${left} días`}. ` : ''}Hasta entonces no hay avisos ni bloqueos.${sd && left <= 7 ? ' Puedes dejar ya planificada la primera semana.' : ''}</div>
-      ${S.setupDone && sd && left <= 7 ? `<div style="margin-top:16px"><button class="btn primary block" data-go="plan">Planificar desde el ${E.prettyDate(sd, { dow: false })}</button></div>` : ''}
+      <div class="sub">${sd ? `${left === 1 ? 'Queda 1 día' : `Quedan ${left} días`}. ` : ''}Hasta entonces no hay bloqueos ni más avisos que tus recordatorios.${sd && left <= 7 && !E.weekApproved(S, sd) ? ' Puedes dejar ya planificada la primera semana.' : ''}</div>
+      ${S.setupDone && sd && left <= 7 ? `<div style="margin-top:16px"><button class="btn ${E.weekApproved(S, sd) ? 'tint' : 'primary'} block" data-go="plan">${E.weekApproved(S, sd) ? 'Primera semana lista. Repasarla' : `Planificar desde el ${E.prettyDate(sd, { dow: false })}`}</button></div>` : ''}
       ${S.setupDone ? `<div class="li" style="padding:14px 0 0;border:0"><div class="grow">Empieza el</div>${bind('settings.startDate', 'date')}</div><div class="tiny">Las clases y el horario de sueño pueden empezar más tarde: cada uno tiene su propia fecha.</div>` : ''}
       ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>${!S.setupStep ? `<div class="linkbox"><b>¿Ya usas LifeOS en otro dispositivo?</b><div class="sub">No prepares otro: allí ve a Ajustes → Usar en otro dispositivo, copia el enlace y pégalo aquí.</div><div class="row" style="gap:8px;margin-top:10px"><input class="field" id="lnk" placeholder="https://…/?u=…" style="flex:1"><button class="btn tint" data-a="link-paste">Conectar</button></div></div>` : ''}` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
     if (S.setupDone && isToday) h += healthBlock(p, n);
@@ -242,9 +244,10 @@ function viewHoy() {
     return h;
   }
   if (p.unplanned) {
-    h += `<button class="banner info fade-in" data-go="plan">${svgS(I.week, 24)}<div class="grow"><b>${E.isoDow(d) === 7 ? '¿Cómo se presenta la semana?' : 'Planifica esta semana'}</b><br>Exámenes, días cargados y foco. Sin plan no hay avisos.</div><span class="muted">›</span></button>` + officialRibbon(E.officialDay(S, d));
+    h += `<button class="banner info fade-in" data-go="plan">${svgS(I.week, 24)}<div class="grow"><b>${E.isoDow(d) === 7 ? '¿Cómo se presenta la semana?' : 'Planifica esta semana'}</b><br>Exámenes, días cargados y foco. Sin plan solo suenan tus recordatorios.</div><span class="muted">›</span></button>` + officialRibbon(E.officialDay(S, d));
     try { const pv = E.buildDay(S, d, { ...ctx(), preview: true }); const B = (pv.blocks || []).filter(b => b.kind !== 'plan');
       if (B.length) h += `<div class="section">Así quedaría ${isToday ? 'hoy' : 'este día'} <small>borrador</small></div><div class="card pvcard">${B.map(b => `<div class="pv"><span class="num">${E.fmt(b.start % 1440)}</span><span class="pvdot" style="--c:${b.faction ? fc(b.faction) : 'var(--label3)'}"></span><span class="grow">${esc(b.title)}</span></div>`).join('')}<div class="tiny" style="margin-top:10px">Cuando planifiques la semana lo ajustas y empiezan los avisos.</div></div>`; } catch (e) { console.error(e); }
+    if (isToday) h += `<div style="margin-top:18px">${WIDGETS.capture.render(p, n, d, true)}</div>` + ((S.reminders || []).some(r => !S.deleted?.[r.id]) ? remindersBlock(n) : '') + healthBlock(p, n);
     return h;
   }
   if (scenic) h += vitals(p, n);
@@ -719,7 +722,7 @@ function habitsList() {
 // ───────── ASISTENTE «PREPARAR» ─────────
 const STEPS = ['hola', 'tu', 'facciones', 'modulos', 'horario', 'despertar', 'objetivos', 'habitos', 'entreno', 'nutricion', 'avisos', 'listo'];
 function stepOn(id) { return !({ despertar: 'wake', habitos: 'habits', entreno: 'training', nutricion: 'nutrition' }[id]) || E.mod(S, { despertar: 'wake', habitos: 'habits', entreno: 'training', nutricion: 'nutrition' }[id]); }
-function viewSetup() {
+function viewSetup() { ensureStart();
   const i = Math.min(S.setupStep || 0, STEPS.length - 1); const id = STEPS[i]; const vis = STEPS.filter(stepOn); const vi = vis.indexOf(id);
   let h = `<div class="wiz">${i ? `<div class="row"><button class="btn sm" data-a="wz-exit">Guardar y salir</button></div>` : ''}<div class="progress">${vis.map((_, k) => `<i class="${k <= vi ? 'on' : ''}"></i>`).join('')}</div><div class="fade-in">`;
   const nav = (next = 'Seguir') => `<div class="wizbar">${i ? '<button class="btn" data-a="wz-back">Atrás</button>' : ''}<button class="btn primary grow" data-a="wz-next">${next}</button></div>`;
@@ -759,7 +762,7 @@ function viewSetup() {
     <label class="lab">Intensidad de los avisos</label><div class="seg">${['constante', 'moderada', 'clave'].map(k => `<button class="${S.settings.notify.intensity === k ? 'on' : ''}" data-a="intensity" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <div class="list" style="margin-top:16px">${li('', '', 'Bloquear el móvil si no cumplo', bind('settings.lock.enabled', 'checkbox'), '')}${li('', '', 'Planificar los domingos a las', bind('settings.planningAt', 'time'), '')}${li('', '', 'Empieza el', bind('settings.startDate', 'date'), '')}</div>
     <div class="tiny">El primer día te preguntaré cómo se presenta la semana. Hasta entonces, nada de avisos.</div>` + nav();
-  if (id === 'listo') h += `<div style="margin-top:10vh"><h1>Listo</h1><p class="lead">${S.settings.startDate ? `LifeOS empieza el ${E.prettyDate(S.settings.startDate)}.` : 'Elige una fecha de inicio en Ajustes.'} Ese día te preguntaré cómo se presenta la semana.<br><br>Todo se puede cambiar en Ajustes y en ${ED()}.</p>
+  if (id === 'listo') h += `<div style="margin-top:10vh"><h1>Listo</h1><p class="lead">${S.settings.startDate ? `LifeOS empieza el ${E.prettyDate(S.settings.startDate)}.` : ''} Ese día te preguntaré cómo se presenta la semana.<br><br>Todo se puede cambiar en Ajustes y en ${ED()}.</p>
     <div class="list">${li(I.bell, '#FF3B30', 'Notificaciones', `<button class="btn sm tint" data-a="push">Activar</button>`)}</div></div>` + `<div class="wizbar"><button class="btn" data-a="wz-back">Atrás</button><button class="btn primary grow" data-a="wz-finish">Terminar</button></div>`;
   return h + '</div></div>';
 }
@@ -834,7 +837,7 @@ function viewBrief() {
   const exams = (S.tasks || []).filter(t => !t.done && t.date >= n.date && E.diffDays(t.date, n.date) <= 7).sort((a, b) => a.date.localeCompare(b.date));
   const k = skyColors(n.date, n.min);
   let h = `<div class="wiz"><section class="sky bsky ${k.night ? 'isnight' : ''}">${k.night ? '<div class="stars"></div>' : ''}<div class="skytop"><div><b>${E.prettyDate(n.date).replace(/^./, x => x.toUpperCase())}</b></div><button class="sbtn sm" data-go="hoy">Cerrar</button></div>
-    <h1>${greet(n.min % 1440)}${first() ? ', ' + esc(first()) : ''}</h1><p class="ld">${p.unplanned ? 'Esta semana aún no está planificada.' : p.notes.length ? p.notes.map(esc).join(' ') : `${E.dayProgress(S, p).total} cosas por delante.`}</p>
+    <h1>${greet(n.min % 1440)}${first() ? ', ' + esc(first()) : ''}</h1><p class="ld">${p.unplanned ? 'Esta semana aún no está planificada.' : p.notes.length ? p.notes.map(esc).join(' ') : (t => t === 1 ? 'Una cosa por delante.' : `${t} cosas por delante.`)(E.dayProgress(S, p).total)}</p>
     ${rec || sl ? `<div class="bstat">${rec ? `<div><b class="num">${rec.score}<small> %</small></b><span>recuperación${rec.score < 34 ? ', hoy suave' : ''}</span></div>` : ''}${sl ? `<div><b class="num">${String(sl.hours).replace('.', ',')}<small> h</small></b><span>dormidas</span></div>` : ''}</div>` : ''}
     <div class="rise ${k.sun || n.min > 300 ? 'sun' : 'moon'}"></div></section><div class="ground">`;
   if (W?.focus) h += `<div class="card"><div class="kicker">${svgS(I.flag, 14)} Foco de la semana</div><div style="font-size:19px;font-weight:600;margin-top:6px">${esc(W.focus)}</div></div>`;
