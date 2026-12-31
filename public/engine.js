@@ -110,6 +110,7 @@ export function localHist(s) {
   for (const [d, v] of Object.entries(s.log || {})) { if (v.mood) at(d).mood = v.mood; if (v.energy) at(d).energyLvl = v.energy; }
   for (const m of s.finance?.moves || []) if (['aportacion', 'ahorro'].includes(m.kind) && !s.deleted?.[m.id]) at(m.date).aport = (at(m.date).aport || 0) + (Number(m.amount) || 0);
   for (const x of s.metrics?.weight || []) at(x.date).weight = Number(x.value);
+  for (const x of s.metrics?.steps || []) at(x.date).steps = Number(x.value);
   return H;
 }
 function histOf(ctx = {}) {

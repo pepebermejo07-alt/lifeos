@@ -633,3 +633,9 @@ html[data-bg="1"] .ground, html[data-style="glass"] .ground { background: color-
 /* arco liso: una línea continua y, como mucho, una marca fina en lo principal */
 .a0 { stroke: rgba(255,255,255,.34); stroke-width: 2; stroke-dasharray: none; } .a1 { stroke-width: 2.5; }
 .mark { position: absolute; width: 2px; height: 11px; margin: -5.5px 0 0 -1px; border-radius: 1px; background: #fff; pointer-events: none; }
+
+.hgoal { margin: 30px 2px 26px; } .hgh b { display: block; font-size: 24px; letter-spacing: -.02em; } .hnx { margin: 12px 0 16px; font-size: 17px; line-height: 1.4; font-weight: 600; text-wrap: pretty; max-width: 60ch; }
+.hgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 16px; padding: 18px; background: var(--card); border-radius: 26px; box-shadow: var(--hair); }
+.hm { text-align: left; min-width: 0; display: block; } .hm .hmn, .hm small { display: block; font-size: 13px; color: var(--label2); font-family: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hm b { display: block; font-size: 25px; font-weight: 750; letter-spacing: -.02em; margin: 1px 0 6px; } .hm.nodata b { color: var(--label3); }
+.hmb { display: block; height: 5px; border-radius: 3px; background: var(--fill); overflow: hidden; margin-bottom: 5px; } .hmb i { display: block; height: 100%; border-radius: 3px; background: var(--orange); } .hm.ok .hmb i { background: var(--green); } .hm.nodata .hmb i { width: 0 !important; }
+.hday { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 4px 0; font-size: 15px; color: var(--label2); font-family: var(--text); } .hday b { color: var(--label); } .hst { font-size: 14px; font-weight: 600; color: var(--label2); } .hst::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--fill); } .hst.ok::before { background: var(--green); } .hst.behind::before { background: var(--orange); }

@@ -214,6 +214,10 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 
 Escribe en Hoy o dile a Siri «recuérdame llamar al banco mañana a las 10», «avísame en 20 minutos de sacar la pizza», «recuérdame pagar el alquiler el 1 de cada mes a las 10». Te llega un aviso a esa hora, una vez o repetido. No ocupan hueco, no cuentan en tu porcentaje y no bloquean el móvil. Puedes posponerlos una hora. Los ves todos en 2027 → Agenda. Para que suenen, los avisos tienen que estar activados en ese dispositivo.
 
+## 7b12. Tu gran objetivo, en Hoy
+
+Baja en Hoy y verás las métricas de Healthspan con su meta, lo que más te acerca hoy y tus datos del día de Whoop. Toca una para ver su evolución. VO₂ máx y masa magra se apuntan a mano, porque Whoop no las comparte con otras apps. Las metas se cambian en «Metas».
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

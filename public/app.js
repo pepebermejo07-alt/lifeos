@@ -236,6 +236,7 @@ function viewHoy() {
       ${S.setupDone && sd && left <= 7 ? `<div style="margin-top:16px"><button class="btn primary block" data-go="plan">Planificar desde el ${E.prettyDate(sd, { dow: false })}</button></div>` : ''}
       ${S.setupDone ? `<div class="li" style="padding:14px 0 0;border:0"><div class="grow">Empieza el</div>${bind('settings.startDate', 'date')}</div><div class="tiny">Las clases y el horario de sueño pueden empezar más tarde: cada uno tiene su propia fecha.</div>` : ''}
       ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>${!S.setupStep ? `<div class="linkbox"><b>¿Ya usas LifeOS en otro dispositivo?</b><div class="sub">No prepares otro: allí ve a Ajustes → Usar en otro dispositivo, copia el enlace y pégalo aquí.</div><div class="row" style="gap:8px;margin-top:10px"><input class="field" id="lnk" placeholder="https://…/?u=…" style="flex:1"><button class="btn tint" data-a="link-paste">Conectar</button></div></div>` : ''}` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
+    if (S.setupDone && isToday) h += healthBlock(p, n);
     if (S.setupDone && !B.hasSupp(S, B.SUPPS[0])) h += `<div class="card advice"><b>Creatina desde el primer día</b><p>Cuánta, cuándo y con qué fuentes. ${sd ? `La dejas puesta hoy y te avisa desde el ${E.prettyDate(sd, { dow: false })}.` : 'La dejas puesta y te avisa cada día.'}</p><button class="btn primary" data-a="supp-info" data-id="creatina">Ver y añadir</button></div>`;
     if (S.setupDone) { try { h += `<div style="margin-top:12px">${WIDGETS.capture.render(p, n, d, true)}</div><div class="tiny" style="margin:6px 4px 0">Ya puedes apuntar exámenes, entregas o planes: saldrán cuando empiece. Los recordatorios avisan desde ya.</div>`; if ((S.reminders || []).some(r => !S.deleted?.[r.id])) h += remindersBlock(n); } catch (e) { console.error(e); } }
     return h;
@@ -286,6 +287,51 @@ function wireArc() {
   const el = $('#arc'); if (!el) return;
   el.onclick = (e) => { const r = el.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100; const best = arcBlocks.slice().sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0];
     if (!best) return; const id = best[1]; expanded = now().date + id; draw(); document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+}
+// ───────── TU GRAN OBJETIVO: las métricas de Whoop que cuentan, al bajar en Hoy ─────────
+const nf = (v) => v == null ? '–' : v >= 1000 ? Math.round(v).toLocaleString('es-ES') : String(Math.round(v * 10) / 10).replace('.', ',');
+const HSHORT = { sleepConsistency: 'Regularidad', sleepHours: 'Sueño', z13: 'Zonas 1 a 3', z45: 'Zonas 4 y 5', strengthMin: 'Fuerza', steps: 'Pasos', vo2max: 'VO₂ máx', rhr: 'Pulso reposo', leanMass: 'Masa magra', hrv: 'VFC', recovery: 'Recuperación' };
+function bigGoal() { return (S.goals || []).find(g => g.auto?.type === 'composite' && !S.deleted?.[g.id]) || null; }
+function healthComps(n) { const g = bigGoal(); return { g, comps: (g?.auto.components || E.HEALTHSPAN_TEMPLATE.components).map(c => E.componentStatus(S, c, n.date, ctx())) }; }
+// Lo que más te acerca hoy: la métrica más lejos de su meta, dicha como algo que puedes hacer
+function healthNext(comps, p, n) {
+  const rank = comps.filter(c => c.state === 'behind' && !c.manual && c.target).map(c => ({ c, r: c.week != null ? Math.min(c.week / Math.max(1, c.expected), 1) : c.down ? c.target / c.value : c.value / c.target })).sort((a, b) => a.r - b.r);
+  const last = 8 - E.isoDow(n.date); const each = (c) => Math.max(5, Math.ceil(Math.max(0, c.target - c.week) / last / 5) * 5);
+  for (const { c } of rank) {
+    if (['z13', 'z45', 'strengthMin'].includes(c.metric)) { const falta = Math.max(0, c.target - c.week); if (!falta) continue; const k = { z13: 'a ritmo suave', z45: 'a tope', strengthMin: 'de fuerza' }[c.metric]; return last === 1 ? `Te faltan ${falta} min ${k} para cerrar la semana.` : `Te faltan ${falta} min ${k} esta semana: unos ${each(c)} al día.`; }
+    if (c.metric === 'sleepHours') return c.max && c.value > c.max ? `Duermes ${nf(c.value)} h de media, por encima de tu tope de ${nf(c.max)}.` : `Duermes ${nf(c.value)} h de media y tu meta es ${nf(c.target)}.${p.bed != null ? ` Hoy, a la cama a las ${E.fmt(p.bed)}.` : ''}`;
+    if (c.metric === 'sleepConsistency') return `Tu regularidad va por el ${nf(c.value)} %.${p.bed != null ? ` Lo que más la sube: acostarte hoy a las ${E.fmt(p.bed)}.` : ' La sube acostarte y levantarte siempre a la misma hora.'}`;
+    if (c.metric === 'steps') return `Vas por ${nf(c.value)} pasos de media. Un paseo de 20 minutos suma unos 2.000.`;
+    if (c.metric === 'rhr') return `Tu pulso en reposo es de ${nf(c.value)}. Baja con meses de cardio suave y buen sueño, no en un día.`;
+  }
+  return comps.some(c => c.state === 'ok') ? 'Todo lo que se mide va en su sitio. Hoy, mantener.' : '';
+}
+function healthBlock(p, n) {
+  const W = SERVER.whoop; const { g, comps } = healthComps(n); if (!W && !g) return ''; const T = W?.history?.[n.date] || {}; const rec = W?.recovery?.date === n.date ? W.recovery : null, sl = W?.sleep?.date === n.date ? W.sleep : null;
+  const day = [rec && ['Recuperación', nf(rec.score) + ' %'], rec && ['VFC', nf(rec.hrv) + ' ms'], rec && ['Pulso', nf(rec.rhr)], !rec && sl && ['Sueño', nf(sl.hours) + ' h'], T.strain != null && ['Esfuerzo', nf(T.strain)]].filter(Boolean);
+  const ok = comps.filter(c => c.state === 'ok').length, known = comps.filter(c => c.state !== 'nodata').length; const nx = healthNext(comps, p, n);
+  const cell = (c) => { const v = c.week != null ? c.week : c.value; const pct = v == null ? 0 : Math.max(3, Math.min(100, (c.down ? c.target / v : v / (c.target || 1)) * 100)); const u = E.METRICS[c.metric]?.unit || '';
+    return `<button class="hm ${c.state}" data-a="hmetric" data-v="${c.metric}"><span class="hmn">${HSHORT[c.metric] || esc(c.name)}</span><b class="num">${nf(v)}</b><i class="hmb"><i style="width:${pct}%"></i></i><small>${c.down ? 'máx. ' : c.week != null ? 'de ' : 'meta '}${nf(c.target)}${/^min/.test(u) ? ' min' : u === 'h' ? ' h' : u === '%' ? ' %' : ''}</small></button>`; };
+  return `<section class="hgoal"><div class="row hgh"><div class="grow"><b>${esc(g ? g.title.replace(/^.*·\s*/, '').replace(/^WHOOP /i, '') : 'Healthspan')}</b><span class="sub">${known ? `${ok} de ${comps.length} van bien` : 'Esperando los primeros datos'}</span></div>${g ? `<button class="btn sm" data-a="goal-edit" data-id="${g.id}">Metas</button>` : ''}</div>
+    ${nx ? `<p class="hnx">${esc(nx)}</p>` : ''}<div class="hgrid">${comps.map(cell).join('')}</div>
+    ${day.length ? `<div class="hday">${day.map(([k, v]) => `<span>${k} <b class="num">${v}</b></span>`).join('')}</div>` : ''}
+    ${g ? '' : `<button class="btn tint block" data-a="hs-goal" style="margin-top:12px">Hacerlo mi gran objetivo</button>`}
+    ${!W ? `<button class="btn sm" data-go="ajustes" style="margin-top:12px">Conectar Whoop</button>` : W.updatedAt ? `<div class="sub" style="font-size:13px;margin-top:10px">Whoop, actualizado ${(() => { const m = Math.round((Date.now() - W.updatedAt) / 60000); return m < 2 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; })()}</div>` : ''}</section>`;
+}
+const HWHY = {
+  sleepConsistency: 'Mide si te acuestas y te levantas a horas parecidas.', sleepHours: 'Media de los últimos 30 días.', z13: 'Minutos suaves y moderados de tus entrenos esta semana.', z45: 'Minutos intensos de tus entrenos esta semana.', strengthMin: 'Minutos de entrenos de fuerza esta semana.',
+  steps: 'Media de 30 días. Si Whoop no comparte tus pasos, apúntalos aquí.', vo2max: 'Whoop no lo comparte con otras apps. Míralo allí y apúntalo cuando cambie.', leanMass: 'Whoop no la comparte con otras apps. Apúntala cuando te midas.', rhr: 'Media de 30 días. Cuanto más bajo, mejor suele estar tu forma.',
+};
+function healthMetric(k) {
+  const n = now(); const c = healthComps(n).comps.find(x => x.metric === k); if (!c) return; const m = E.METRICS[k]; const u = (m.unit || '').replace('/sem', '').replace('/día', ''); const H = SERVER.whoop?.history || {}; let pts, sub;
+  if (m.manual) { pts = (S.metrics?.[k] || []).slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-12).map(x => ({ v: x.value, label: E.prettyDate(x.date, { dow: false }) })); sub = 'Tus anotaciones'; }
+  else if (m.week) { pts = Array.from({ length: 8 }, (_, i) => { const mon = E.addDays(E.mondayOf(n.date), -7 * (7 - i)); const any = Array.from({ length: 7 }, (_, j) => H[E.addDays(mon, j)]?.[k]).some(v => v != null); return { v: any ? E.weekSum(k, i === 7 ? n.date : E.addDays(mon, 6), ctx()) : null, label: 'Semana del ' + E.prettyDate(mon, { dow: false }) }; }); sub = 'Últimas 8 semanas'; }
+  else { pts = Array.from({ length: 30 }, (_, i) => { const d = E.addDays(n.date, i - 29); return { v: E.whoopValue(k, d, 1, ctx()), label: E.prettyDate(d, { dow: false }) }; }); sub = 'Últimos 30 días'; }
+  const v = c.week != null ? c.week : c.value; const canSet = m.manual || (k === 'steps' && !Object.values(H).some(x => x.steps != null));
+  sheet(`<h3>${esc(m.name)}</h3><div class="row" style="align-items:baseline;gap:8px;margin:6px 0 2px"><b class="num" style="font-size:44px;letter-spacing:-.03em">${nf(v)}</b><span class="sub">${esc(u)}</span><span class="right hst ${c.state}">${c.state === 'ok' ? 'Va bien' : c.state === 'behind' ? 'Por debajo de lo previsto' : 'Sin datos'}</span></div>
+    <div class="sub">Meta: ${c.down ? 'como mucho ' : ''}${nf(c.target)}${c.max ? ' a ' + nf(c.max) : ''} ${esc(u)}${c.week != null ? `. A estas alturas de la semana, ${nf(c.expected)}` : ''}</div>
+    <div style="margin:16px 0 6px">${lineChart(pts, { unit: ' ' + u, c: c.state === 'ok' ? 'var(--green)' : 'var(--accent)' })}</div><div class="sub">${sub}. ${HWHY[k] || ''}</div>
+    ${canSet ? `<button class="btn primary block" style="margin-top:16px" data-a="metric-set" data-v="${k}">Apuntar</button>` : ''}`);
 }
 function vitals(p, n) {
   const pr = E.dayProgress(S, p); const w = SERVER.whoop; const rec = p.recovery || (w?.recovery?.date === n.date ? w.recovery : null); const sl = p.sleep || (w?.sleep?.date === n.date ? w.sleep : null); const fw = E.focusWeek(S, n.date);
@@ -1704,7 +1750,7 @@ function bento(p, n, d, isToday) {
   const MAIN = ['capture', 'hero', 'now', 'strip', 'plan']; const seen = new Set(); const uniq = on.filter(c => !seen.has(c.id) && seen.add(c.id));
   const main = uniq.filter(c => MAIN.includes(c.id)), side = uniq.filter(c => !MAIN.includes(c.id));
   const r = (c, i) => { try { return WIDGETS[c.id].render(p, n, d, isToday).replace(/^<(\w+) class="/, `<$1 style="--i:${i}" class="`); } catch (e) { console.error(c.id, e); return ''; } };
-  return `<div class="today2"><div class="tmain">${main.map(r).join('')}</div>${side.length ? `<aside class="tside"><div class="bento">${side.map((c, i) => r(c, i + main.length)).join('')}</div><button class="btn sm wedit" data-a="w-sheet">Elegir qué ver aquí</button></aside>` : ''}</div>`;
+  return `<div class="today2"><div class="tmain">${main.map(r).join('')}${isToday ? healthBlock(p, n) : ''}</div>${side.length ? `<aside class="tside"><div class="bento">${side.map((c, i) => r(c, i + main.length)).join('')}</div><button class="btn sm wedit" data-a="w-sheet">Elegir qué ver aquí</button></aside>` : ''}</div>`;
 }
 
 // ───────── AÑO EN DÍAS Y RUEDA ─────────
@@ -1939,6 +1985,8 @@ document.addEventListener('click', async (ev) => {
       if (P0.bed != null && st + (b0.end - b0.start) > P0.bed) { toast('Hoy ya no cabe antes de dormir'); break; }
       M[id] = { start: st }; save(); toast(`${b0.title}: a las ${E.fmt(st % 1440)}`); break; }
     case 'mv-tomorrow': { const t = (S.tasks || []).find(x => x.id === id); if (!t) break; t.date = E.addDays(a.dataset.d || n.date, 1); t.updatedAt = Date.now(); save(); toast(`${t.title}: mañana`); break; }
+    case 'hmetric': healthMetric(v); break;
+    case 'hs-goal': compositeSheet(null, structuredClone(E.HEALTHSPAN_TEMPLATE)); break;
     case 'rem-new': remSheet(); break; case 'rem-edit': closeSheet(); remSheet((S.reminders || []).find(r => r.id === id)); break;
     case 'rem-snooze': { const at = Math.max(n.min, 0) + Number(v); ((S.moves ??= {})[d] ??= {})[id] = { start: at }; save(); toast(`Te aviso a las ${E.fmt(at % 1440)}`); break; }
     case 'start-off': S.startCardOff = true; save(); break;
