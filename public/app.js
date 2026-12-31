@@ -194,7 +194,7 @@ const greet = (min) => { const m = min % 1440; return m < 5 * 60 ? 'Buenas noche
 const first = () => (S.profile.name || '').split(' ')[0];
 const logDay = (d) => { S.log ??= {}; S.log[d] ??= { blocks: {} }; S.log[d].blocks ??= {}; return S.log[d]; };
 const factionOpts = (sel, none = 'Sin facción') => `<option value="">${none}</option>` + S.factions.map(f => `<option value="${f.id}" ${sel === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
-const daysPicker = (name, sel = []) => `<div class="btns">${E.DOW_SHORT.map((x, i) => `<label class="chip ${sel.includes(i + 1) ? 'on' : ''}" style="min-width:40px;justify-content:center"><input type="checkbox" name="${name}${i + 1}" ${sel.includes(i + 1) ? 'checked' : ''} style="display:none" onchange="this.parentNode.classList.toggle('on',this.checked)">${x}</label>`).join('')}</div>`;
+const daysPicker = (name, sel = []) => `<div class="btns">${E.DOW_SHORT.map((x, i) => `<label class="chip ${sel.includes(i + 1) ? 'on' : ''}" style="min-width:40px;justify-content:center"><input type="checkbox" name="${name}${i + 1}" ${sel.includes(i + 1) ? 'checked' : ''} class="vh" onchange="this.parentNode.classList.toggle('on',this.checked)">${x}</label>`).join('')}</div>`;
 const daysFrom = (data, name = 'd') => [1, 2, 3, 4, 5, 6, 7].filter(i => data[name + i]);
 const bindVal = (path) => path.split('.').reduce((o, k) => o?.[k], S);
 const bind = (path, type = 'text', extra = '') => { const v = bindVal(path); return type === 'checkbox' ? `<input class="toggle" type="checkbox" data-bind="${path}" ${v ? 'checked' : ''} ${extra}>` : `<input type="${type}" data-bind="${path}" value="${esc(v ?? '')}" ${extra}>`; };
@@ -237,7 +237,7 @@ function viewHoy() {
       <div class="sub">${sd ? `${left === 1 ? 'Queda 1 día' : `Quedan ${left} días`}. ` : ''}Hasta entonces no hay bloqueos ni más avisos que tus recordatorios.${sd && left <= 7 && !E.weekApproved(S, sd) ? ' Puedes dejar ya planificada la primera semana.' : ''}</div>
       ${S.setupDone && sd && left <= 7 ? `<div style="margin-top:16px"><button class="btn ${E.weekApproved(S, sd) ? 'tint' : 'primary'} block" data-go="plan">${E.weekApproved(S, sd) ? 'Primera semana lista. Repasarla' : `Planificar desde el ${E.prettyDate(sd, { dow: false })}`}</button></div>` : ''}
       ${S.setupDone ? `<div class="li" style="padding:14px 0 0;border:0"><div class="grow">Empieza el</div>${bind('settings.startDate', 'date')}</div><div class="tiny">Las clases y el horario de sueño pueden empezar más tarde: cada uno tiene su propia fecha.</div>` : ''}
-      ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button></div>${!S.setupStep ? `<div class="linkbox"><b>¿Ya usas LifeOS en otro dispositivo?</b><div class="sub">No prepares otro: allí ve a Ajustes → Usar en otro dispositivo, copia el enlace y pégalo aquí.</div><div class="row" style="gap:8px;margin-top:10px"><input class="field" id="lnk" placeholder="https://…/?u=…" style="flex:1"><button class="btn tint" data-a="link-paste">Conectar</button></div></div>` : ''}` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-go="ajustes">Ajustes</button></div>`}</div>`;
+      ${!S.setupDone ? `<div style="margin-top:16px"><button class="btn primary block" data-go="setup">${S.setupStep ? 'Seguir preparando' : 'Preparar'} ${ED()}</button><button class="btn block" style="margin-top:10px" data-a="cfg">Pegar mi configuración</button></div>${!S.setupStep ? `<div class="linkbox"><b>¿Ya usas LifeOS en otro dispositivo?</b><div class="sub">No prepares otro: allí ve a Ajustes → Usar en otro dispositivo, copia el enlace y pégalo aquí.</div><div class="row" style="gap:8px;margin-top:10px"><input class="field" id="lnk" placeholder="https://…/?u=…" style="flex:1"><button class="btn tint" data-a="link-paste">Conectar</button></div></div>` : ''}` : `<div class="btns" style="margin-top:14px"><button class="btn tint" data-go="ano">Revisar objetivos</button><button class="btn" data-a="cfg">Pegar mi configuración</button></div>`}</div>`;
     if (S.setupDone && isToday) h += healthBlock(p, n);
     if (S.setupDone && !B.hasSupp(S, B.SUPPS[0])) h += `<div class="card advice"><b>Creatina desde el primer día</b><p>Cuánta, cuándo y con qué fuentes. ${sd ? `La dejas puesta hoy y te avisa desde el ${E.prettyDate(sd, { dow: false })}.` : 'La dejas puesta y te avisa cada día.'}</p><button class="btn primary" data-a="supp-info" data-id="creatina">Ver y añadir</button></div>`;
     if (S.setupDone) { try { h += `<div style="margin-top:12px">${WIDGETS.capture.render(p, n, d, true)}</div><div class="tiny" style="margin:6px 4px 0">Ya puedes apuntar exámenes, entregas o planes: saldrán cuando empiece. Los recordatorios avisan desde ya.</div>`; if ((S.reminders || []).some(r => !S.deleted?.[r.id])) h += remindersBlock(n); } catch (e) { console.error(e); } }
@@ -370,17 +370,12 @@ function officialRibbon(o) {
   return `<div class="ofrib">${bits.join('')}</div>`;
 }
 function cheer(p, n) {
-  const pr = E.dayProgress(S, p); const m = n.min % 1440; const k = Number(n.date.slice(8)); const pick = (a) => a[k % a.length];
-  const hl = p.blocks.find(b => b.highlight); if (hl) return E.isDoneLike(hl.status) ? (pr.total && pr.done === pr.total ? 'Lo importante, hecho. Y todo lo demás.' : 'Lo importante ya está hecho. Lo demás, suma.') : `Lo importante hoy: ${hl.title}.`;
-  if (p.exam) { const dd = E.diffDays(p.exam.date, n.date); return dd ? `${p.exam.subject || 'Examen'} en ${dd} día${dd > 1 ? 's' : ''}. Hoy se gana.` : `Hoy es ${p.exam.subject || 'el examen'}. Ya lo has trabajado.`; }
-  if (pr.total && pr.done === pr.total) return pick(['Todo hecho. El resto del día es tuyo.', 'Día cerrado. Así se construye el año.']);
-  if (p.trip) return `Modo viaje: ${p.trip.dest}. Lo justo y disfrutar.`;
-  if (p.party) return 'Hoy sales: deja lo importante hecho antes de las 20:00.';
-  if (pr.total && pr.done / pr.total >= .6) return pick(['Vas bien. Queda poco.', 'Más de la mitad. No aflojes ahora.']);
-  if (m < 5 * 60 || n.min >= 1440) return pick(['Lo de hoy ya está. A dormir.', 'Mañana se sigue. Descansa.']);
-  if (m < 12 * 60) return pick(['Empieza por lo que más pesa.', 'Un bloque cada vez.', 'La mañana marca el día.', 'Primero lo difícil.']);
-  if (m < 19 * 60) return pick(['La tarde decide el día.', 'Aún da tiempo a hacerlo bien.', 'Siguiente bloque y listo.']);
-  return pick(['Cierra el día con calma.', 'Lo que quede, se reajusta. Descansa.']);
+  const hl = p.blocks.find(b => b.highlight && !E.isDoneLike(b.status)); if (hl) return `Lo importante: ${hl.title}, ${E.fmt(hl.start)}`;
+  const inD = (d) => { const k = E.diffDays(d, n.date); return k === 0 ? 'hoy' : k === 1 ? 'mañana' : `en ${k} días`; };
+  if (p.exam) return `${p.exam.subject || p.exam.title || 'Examen'}, ${inD(p.exam.date)}`;
+  if (p.trip) return `Viaje: ${p.trip.dest}`; if (p.party) return 'Hoy sales';
+  const t = (S.tasks || []).filter(t => !t.done && !S.deleted?.[t.id] && t.date >= n.date && E.diffDays(t.date, n.date) <= 7).sort((a, b) => a.date.localeCompare(b.date))[0]; if (t) return `${t.title || t.subject}, ${inD(t.date)}`;
+  const o = E.officialDay(S, n.date); if (o?.name) return o.name; return '';
 }
 function liveCard(p, n) {
   const fa = S.focus?.active;
@@ -670,6 +665,7 @@ function viewSueno() {
 function viewAjustes() {
   ensureWidgets(); const base = location.origin; const A = S.appearance;
   let h = header('LifeOS ' + String(ED()).slice(2), 'Ajustes');
+  h += `<button class="banner info" data-a="cfg">${svgS(I.flag, 22)}<div class="grow"><b>Pegar mi configuración</b><br>Un texto y queda todo puesto.</div><span class="muted">›</span></button>`;
   if (!S.setupDone) h += `<button class="banner info" data-go="setup">${svgS(I.flag, 22)}<div class="grow"><b>Preparar ${ED()}</b><br>Termina el asistente de inicio.</div><span class="muted">›</span></button>`;
   h += `<div class="section">Apariencia</div><div class="list"><div class="li"><div class="grow"><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, l]) => `<button class="${(A.theme || 'auto') === k ? 'on' : ''}" data-a="theme" data-v="${k}">${l}</button>`).join('')}</div></div></div>
     <div class="li"><div class="grow"><div class="sub" style="margin-bottom:10px">Color de acento</div><div class="swatches">${Object.entries(E.ACCENTS).map(([k, c]) => `<button class="swatch ${A.accent === c ? 'on' : ''}" style="--c:${c}" title="${k}" data-a="accent" data-v="${c}"></button>`).join('')}</div></div></div></div>
@@ -679,7 +675,7 @@ function viewAjustes() {
     <div class="sub" style="margin:14px 6px 8px;font-weight:600">Widgets en Hoy</div><div class="list">${A.today.map((c, i) => `<div class="li"><div class="grow">${(WIDGETS[c.id]?.name || c.id)}</div><button class="btn sm" data-a="card-up" data-i="${i}" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>${svgS(I.up, 14)}</button><button class="btn sm" data-a="card-down" data-i="${i}" ${i === A.today.length - 1 ? 'disabled style="opacity:.3"' : ''}>${svgS(I.down, 14)}</button><input class="toggle" type="checkbox" data-a="card-on" data-i="${i}" ${c.on ? 'checked' : ''}></div>`).join('')}</div>`;
   h += `<div class="section">Dispositivos</div><div class="list">${li(I.link, '#0A84FF', 'Usar en iPad o Mac<div class="sub">Mismos datos en todos tus dispositivos</div>', `<button class="btn sm tint" data-a="devices">Vincular</button>`)}</div>`;
   h += `<div class="section">Tú</div><div class="list">${li(I.person, '#8E8E93', 'Nombre', bind('profile.name'))}
-    ${li(I.bolt, '#FF9F0A', 'Tono', `<select data-bind="profile.tone">${[['exigente', 'Exigente'], ['mentor', 'Mentor'], ['amable', 'Amable']].map(([k, l]) => `<option value="${k}" ${S.profile.tone === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div>`;
+</div>`;
   h += `<div class="section">Facciones <button class="btn sm tint" data-a="faction-new">Añadir</button></div><div class="list">${S.factions.length ? S.factions.map(f => `<div class="li"><span class="dot" style="--c:${f.color};width:12px;height:12px"></span><div class="grow">${esc(f.name)}${f.prio ? `<div class="sub">${f.prio === 'high' ? 'A tope' : 'Suave'}</div>` : ''}</div><button class="btn sm" data-a="faction-edit" data-id="${f.id}">Editar</button></div>`).join('') : '<div class="empty">Sin facciones.</div>'}</div>`;
   h += `<div class="section">Módulos</div><div class="list">${Object.entries(E.MODULES).map(([k, m]) => `<div class="li"><div class="grow"><div>${m.name}</div><div class="sub">${m.desc}</div>${S.modules[k]?.on ? `<select data-bind="modules.${k}.faction" style="text-align:left;max-width:100%;margin-top:6px;font-size:15px;color:var(--accent)">${factionOpts(S.modules[k].faction)}</select>` : ''}</div>${bind(`modules.${k}.on`, 'checkbox')}</div>`).join('')}</div>`;
   h += `<div class="section">Lugares <button class="btn sm tint" data-a="place-new">Añadir</button></div><div class="list">${(S.places || []).filter(p => !S.deleted?.[p.id]).map(p => `<button class="li" style="width:100%;text-align:left" data-a="place-edit" data-id="${p.id}"><div class="grow"><div>${esc(p.name)}</div><div class="sub">${p.go || 0} min ida · ${p.back ?? p.go ?? 0} min vuelta${p.address ? ' · ' + esc(p.address) : ''}</div></div><span class="chev">›</span></button>`).join('') || '<div class="li"><div class="grow sub">Tus sitios (universidad, gimnasio, voluntariado) con lo que tardas en ir y volver.</div></div>'}${li('', '', 'Las clases son en', `<select data-bind="profile.uniPlaceId">${placeOpts(S.profile?.uniPlaceId)}</select>`, '')}</div>`;
@@ -729,7 +725,6 @@ function viewSetup() { ensureStart();
   if (id === 'hola') h += `<div style="margin-top:12vh"><div class="logo">LifeOS <span>${String(ED()).slice(2)}</span></div><h1 style="margin-top:22px">Prepara tu ${ED()}</h1><p class="lead">Empezamos en blanco. Tú decides tus facciones, tus objetivos y qué quieres que la app siga. Nada viene puesto.<br><br>El plan arranca el domingo que elijas, preguntándote cómo se presenta la semana.</p></div>` + nav('Empezar');
   if (id === 'tu') h += `<h1>Sobre ti</h1><p class="lead">Lo básico y cómo quieres verla.</p>
     <label class="lab">Nombre</label><input class="field" data-bind="profile.name" value="${esc(S.profile.name)}">
-    <label class="lab">Tono de los avisos</label><div class="seg">${[['exigente', 'Exigente'], ['mentor', 'Mentor'], ['amable', 'Amable']].map(([k, l]) => `<button class="${S.profile.tone === k ? 'on' : ''}" data-a="tone" data-v="${k}">${l}</button>`).join('')}</div>
     <label class="lab">Apariencia</label><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, l]) => `<button class="${S.appearance.theme === k ? 'on' : ''}" data-a="theme" data-v="${k}">${l}</button>`).join('')}</div>
     <label class="lab">Color</label><div class="swatches">${Object.entries(E.ACCENTS).map(([k, c]) => `<button class="swatch ${S.appearance.accent === c ? 'on' : ''}" style="--c:${c}" data-a="accent" data-v="${c}"></button>`).join('')}</div>` + nav();
   if (id === 'facciones') h += `<h1>Tus facciones</h1><p class="lead">Las áreas de tu vida que quieres seguir. Toca para añadir, o crea las tuyas.</p>
@@ -1946,6 +1941,7 @@ document.addEventListener('click', async (ev) => {
     case 'ms-imp': { for (const c of [...S.projects, ...S.goals]) for (const m of c.milestones || []) if (m.id === id) m.important = !m.important; save(); break; }
     case 'goal-inc': { const x = S.goals.find(g => g.id === id); x.current = Math.max(0, (x.current || 0) + Number(v)); save(); break; }
     case 'goal-set': { const x = S.goals.find(g => g.id === id); const val = prompt(x.title, x.current ?? 0); if (val != null) { x.current = Number(String(val).replace(',', '.')) || 0; save(); } break; }
+    case 'cfg': cfgSheet(); break;
     case 'goal-new': goalSheet(); break; case 'goal-edit': goalSheet(S.goals.find(g => g.id === id)); break;
     case 'proj-new': projSheet(); break; case 'proj-edit': projSheet(S.projects.find(p => p.id === id)); break;
     case 'proj-log': projLogSheet(id); break;
@@ -2148,6 +2144,48 @@ function wireTrack(sh) {
   title.addEventListener('input', sug); sh.querySelector('#trkq').addEventListener('input', list); sug(); list();
   sh.addEventListener('click', (e) => { const b = e.target.closest('[data-tv]'); if (b) { e.preventDefault(); set(b.dataset.tv); sh.querySelector('.trkall')?.removeAttribute('open'); } });
 }
+const isGym = (t) => /\b(gym|gimnasio|pesas|entrenar|entreno)\b/.test(E.norm(t || ''));
+function timesUntil(days, to) { const sd = E.startDate(S), t = now().date; let d = sd && sd > t ? sd : t, k = 0; const end = to || `${ED()}-12-31`; for (let i = 0; i < 800 && d <= end; i++, d = E.addDays(d, 1)) if (days.includes(E.isoDow(d))) k++; return Math.max(1, k); }
+// Algo que se repite ciertos días: crea el bloque (gym o hábito) y devuelve cómo contarlo
+function repeatOf(title, days, minutes, o = {}) {
+  if (isGym(title)) { S.modules.training.on = true; if (o.faction && !S.modules.training.faction) S.modules.training.faction = o.faction; S.training.days ??= {}; S.training.routines ??= []; const free = days.filter(d => !S.training.days[d]); if (free.length) { let r = S.training.routines.find(x => x.name === 'Gym'); if (!r) { r = { id: E.uid(), name: 'Gym', exercises: [], where: 'gym', min: minutes }; S.training.routines.push(r); } for (const d of free) S.training.days[d] = 'r:' + r.id; } return { type: 'count', prefix: 'gym' }; }
+  S.modules.habits.on = true; let h = S.habits.find(x => !S.deleted?.[x.id] && E.norm(x.title) === E.norm(title)); if (!h) { h = { id: E.uid(), title, critical: false }; S.habits.push(h); } Object.assign(h, { minutes, days: days.length && days.length < 7 ? days : undefined, faction: o.faction || h.faction || null, updatedAt: Date.now() });
+  return { type: 'count', prefix: 'habit:' + h.id };
+}
+// ───────── CONFIGURACIÓN EN UN TEXTO: se pega una vez y deja todo puesto ─────────
+function applyConfig(c) {
+  const eq = (a, b) => E.norm(a || '') === E.norm(b || ''); const up = (L, x, k = 'title') => { const o = L.find(y => !S.deleted?.[y.id] && eq(y[k], x[k])); if (o) { Object.assign(o, x, { id: o.id, updatedAt: Date.now() }); return o; } const n = { id: E.uid(), ...x, updatedAt: Date.now() }; L.push(n); return n; };
+  if (c.limpiar) { for (const k of ['habits', 'goals', 'recurring', 'places', 'reminders', 'factions']) { for (const x of S[k] || []) tomb(x.id); S[k] = []; } for (const r of S.training.routines || []) tomb(r.id); S.training.routines = []; S.training.days = {}; S.nutrition.meals = []; }
+  const PAL = E.PALETTE; for (const f of c.facciones || []) { const x = up(S.factions, { name: f.name }, 'name'); x.color = f.color || x.color || (Array.isArray(PAL) ? PAL : Object.values(PAL))[(S.factions.length - 1) % 8]; if (f.prio !== undefined) x.prio = f.prio || undefined; }
+  const F = (n) => S.factions.find(x => eq(x.name, n))?.id || null;
+  for (const [k, v] of Object.entries(c.modulos || {})) if (S.modules[k]) S.modules[k] = { on: v !== false, faction: typeof v === 'string' ? F(v) : S.modules[k].faction || null };
+  for (const [path, v] of Object.entries(c.ajustes || {})) { const ks = path.split('.'); if (!['profile', 'settings', 'training', 'nutrition', 'appearance', 'body'].includes(ks[0]) || ks.some(k => /^(__proto__|constructor|prototype)$/.test(k))) continue; let o = S; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; }
+  if (c.icade) { S.schedule.terms = [structuredClone(ICADE_2C.term)]; S.subjects = structuredClone(ICADE_2C.subjects); S.profile.trafficUrl ||= TRAFFIC_ICADE; S.modules.study.on = true; }
+  S.places ??= []; for (const p of c.lugares || []) up(S.places, p, 'name'); const Pl = (n) => S.places.find(x => eq(x.name, n))?.id || null;
+  if (c.uni) { S.profile.uniPlaceId = Pl(c.uni); for (const t of S.schedule.terms) t.placeId = Pl(c.uni); } if (c.gimnasio) S.training.gymPlaceId = Pl(c.gimnasio);
+  for (const r of c.fijos || []) up(S.recurring, { title: r.title, days: r.days, start: r.start, end: r.end, placeId: Pl(r.lugar), faction: F(r.faccion), critical: !!r.critical, from: r.from, to: r.to });
+  for (const h of c.habitos || []) { S.modules.habits.on = true; up(S.habits, { title: h.title, minutes: h.minutes || 5, check: !!h.check, when: h.when, at: h.at, days: h.days, faction: F(h.faccion), critical: !!h.critical, always: !!h.always }); }
+  for (const r of c.rutinas || []) { S.modules.training.on = true; const x = up(S.training.routines, { name: r.name, exercises: r.exercises || [], where: r.where || 'gym', min: r.min || null }, 'name'); for (const d of r.days || []) S.training.days[d] = 'r:' + x.id; }
+  for (const [d, v] of Object.entries(c.semana || {})) { if (v) S.training.days[d] = v; else delete S.training.days[d]; }
+  if (c.core) S.training.coreDays = c.core;
+  for (const m of c.comidas || []) { S.modules.nutrition.on = true; up(S.nutrition.meals, { name: m.name, time: m.time, minutes: m.minutes || 30, plan: m.plan || '' }, 'name'); }
+  for (const g of c.objetivos || []) {
+    if (g.track === 'healthspan') { const t = structuredClone(E.HEALTHSPAN_TEMPLATE); const old = bigGoal(); const v = { title: g.title || t.title, faction: F(g.faccion), deadline: g.deadline || null, adapt: true, target: t.components.length, unit: 'métricas', auto: { type: 'composite', components: t.components } }; if (old) Object.assign(old, v); else S.goals.push({ id: E.uid(), start: now().date, current: 0, milestones: [], ...v }); continue; }
+    let auto = null; const t = String(g.track || ''); if (t.startsWith('habit:')) { const h = S.habits.find(x => eq(x.title, t.slice(6))); if (h) auto = { type: 'count', prefix: 'habit:' + h.id }; } else if (t.startsWith('whoop:') && E.METRICS[t.slice(6)]) auto = { type: 'whoop', metric: t.slice(6), window: g.window || 7, dir: g.dir || E.METRICS[t.slice(6)].dir }; else if (['gym', 'run'].includes(t)) auto = { type: 'count', prefix: t }; else if (t) auto = { type: t };
+    up(S.goals, { title: g.title, faction: F(g.faccion), target: g.target || 1, unit: g.unit || '', deadline: g.deadline || null, auto, adapt: g.adapt !== false, start: g.start || now().date, milestones: (g.hitos || []).map(m => ({ id: E.uid(), title: m.title, due: m.due || null })), current: g.current || 0 });
+  }
+  const bad = []; for (const l of c.apuntar || []) { const x = E.parseCapture(l, S, now().date, now().min); if (!x || ['none', 'error'].includes(x.kind)) bad.push(l); else E.applyCapture(S, x, now().date); }
+  ensureStart(); S.setupDone = true;
+  if (c.aprobar) { const d = S.settings.startDate > now().date ? S.settings.startDate : now().date; const k = E.weekKey(d); S.weeks[k] = { ...(S.weeks[k] || {}), days: S.weeks[k]?.days || {}, approved: true, approvedAt: Date.now() }; }
+  return bad;
+}
+function cfgRead(t) { let x = String(t || '').replace(/[\u201C\u201D\u201E]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u00A0/g, ' '); const i = x.indexOf('{'), j = x.lastIndexOf('}'); if (i < 0 || j < i) return null; try { const c = JSON.parse(x.slice(i, j + 1)); return c && c.lifeos ? c : null; } catch { return null; } }
+function cfgSheet() {
+  const sh = sheet(`<h3>Pegar mi configuración</h3><div class="sub">Pega el texto entero y pulsa Aplicar. Antes te enseño lo que se va a poner.</div><textarea class="field" id="cfgt" style="min-height:150px;margin-top:14px;font-size:16px" placeholder="{ … }"></textarea><div id="cfgp"></div><button class="btn primary block" id="cfgb" style="margin-top:14px" disabled>Aplicar</button>`);
+  let c = null; const ta = sh.querySelector('#cfgt'), bt = sh.querySelector('#cfgb');
+  ta.oninput = () => { c = cfgRead(ta.value); bt.disabled = !c; const L = c && [['objetivos', 'Objetivos'], ['rutinas', 'Rutinas', 'name'], ['habitos', 'Hábitos'], ['fijos', 'Horario fijo'], ['comidas', 'Comidas', 'name']].filter(([k]) => c[k]?.length); sh.querySelector('#cfgp').innerHTML = c ? `<div class="facts" style="margin-top:12px">${L.map(([k, l, p = 'title']) => `<div><span>${l}</span><p>${c[k].map(x => esc(x[p] || 'Healthspan')).join(', ')}</p></div>`).join('')}</div>${c.limpiar ? '<div class="sub">Sustituye lo que ya habías puesto.</div>' : ''}` : ta.value.trim() ? '<div class="sub" style="margin-top:10px">Falta un trozo: copia el texto entero, desde la primera llave hasta la última.</div>' : ''; };
+  bt.onclick = () => { if (!c) return; const bad = applyConfig(c); closeSheet(); save(false); go('hoy'); draw(); toast(bad.length ? `Hecho. No entendí: ${bad.join('; ')}` : 'Todo puesto'); };
+}
 function goalSheet(g) {
   if (g?.auto?.type === 'composite') return compositeSheet(g);
   const habits = S.habits || []; const auto = g?.auto ? (g.auto.type === 'count' ? 'count:' + g.auto.prefix : g.auto.type === 'streak' ? 'streak:' + g.auto.id : g.auto.type === 'whoop' ? 'whoop:' + g.auto.metric : g.auto.type) : '';
@@ -2155,7 +2193,8 @@ function goalSheet(g) {
   const sh = sheet(`<h3>${g ? 'Editar objetivo' : 'Nuevo objetivo'}</h3>${g ? '' : `<details class="more" style="margin:0 0 6px"><summary>Ideas y plantillas</summary><div class="btns" style="margin-top:8px"><button type="button" class="btn sm tint" id="tplhs">${svgS(I.heart, 14)} WHOOP Healthspan (9 métricas)</button><button type="button" class="btn sm" id="tplcomp">Compuesto vacío</button></div>${(() => { const ideas = GOAL_IDEAS.map((t, i) => [t, i]).filter(([t]) => connected(E.srcOf(t.metric))); return ideas.length ? `<div class="sub" style="margin:12px 0 6px">Con tus apps conectadas</div><div class="btns">${ideas.map(([t, i]) => `<button type="button" class="btn sm" data-a="goal-tpl" data-id="${i}">${esc(t.title)}</button>`).join('')}</div>` : ''; })()}</details>`}<form data-sheet="goal" data-id="${g?.id || ''}">
     <label class="lab">Objetivo</label><input class="field" name="title" value="${esc(g?.title || '')}" placeholder="Escríbelo con tus palabras: dormir 8 horas, leer 12 libros…" required>
     <div class="grid2"><div><label class="lab">Meta</label><input class="field" name="target" type="number" step="any" value="${g?.target ?? 1}"></div><div><label class="lab">Unidad</label><input class="field" name="unit" value="${esc(g?.unit || '')}" placeholder="libros"></div></div>
-    <label class="lab">Fecha límite</label><input class="field" name="deadline" type="date" min="${now().date}" value="${g?.deadline || ''}">
+    ${g ? '' : `<label class="lab">¿Qué días lo haces? (si es algo que se repite)</label>${daysPicker('gd')}<div id="gmin" hidden><label class="lab">Cuántos minutos cada vez</label><input class="field" name="gminutes" type="number" min="1" inputmode="numeric"><div class="sub" id="gsum" style="margin-top:8px"></div></div>`}
+    <label class="lab">Fecha límite</label><input class="field" name="deadline" type="date" min="${now().date}" value="${g ? g.deadline || '' : ED() + '-12-31'}">
     <label class="lab">Cómo lo mido</label><input type="hidden" name="auto" value="${esc(auto)}"><div class="trk"><button type="button" class="trkcur" id="trkcur">${esc(trackLabel(auto))}</button><div class="trksug" id="trksug"></div>
       <details class="trkall"><summary>Ver todas</summary><input class="field" id="trkq" placeholder="Buscar: sueño, pasos, libros…" style="margin-top:8px"><div class="trklist" id="trklist"></div></details></div>
     <details class="more"><summary>Más opciones</summary>
@@ -2165,6 +2204,9 @@ function goalSheet(g) {
     <label class="lab">Hitos</label><div id="mslist">${ms.map(m => msRow(m)).join('')}</div><button type="button" class="btn link" style="margin-top:8px" onclick="this.previousElementSibling.insertAdjacentHTML('beforeend', window.__msRow())">+ Añadir hito</button></details>
     <div style="margin-top:18px"><button class="btn primary block">Guardar</button></div>${g ? `<div class="btns" style="margin-top:10px"><button type="button" class="btn grow" data-a="goal-arch-x">Cerrar y guardar en el historial</button><button type="button" class="btn danger" data-a="goal-del-x">Eliminar</button></div>` : ''}</form>`);
   wireTrack(sh);
+  if (!g) { const fm = sh.querySelector('form'), T = fm.elements.target; let own = false; T.addEventListener('input', () => { own = true; });
+    const upd = () => { const ds = [1, 2, 3, 4, 5, 6, 7].filter(i => fm.elements['gd' + i]?.checked); sh.querySelector('#gmin').hidden = !ds.length; { const tk = sh.querySelector('.trk'); tk.hidden = !!ds.length; tk.style.display = ds.length ? 'none' : ''; tk.previousElementSibling.previousElementSibling.style.display = ds.length ? 'none' : ''; } fm.elements.gminutes.required = !!ds.length; if (!ds.length) return; const n = timesUntil(ds, fm.elements.deadline.value); if (!own) { T.value = n; fm.elements.unit.value = 'días'; } sh.querySelector('#gsum').textContent = isGym(fm.elements.title.value) ? `Sale en tu plan esos días y se cuenta solo. Son ${n} hasta la fecha límite.` : `Lo añado también como hábito: sale en tu plan esos días y se cuenta solo. Son ${n} hasta la fecha límite.`; };
+    fm.addEventListener('change', upd); fm.elements.title.addEventListener('input', upd); }
   sh.querySelector('#tplhs')?.addEventListener('click', () => compositeSheet(null, structuredClone(E.HEALTHSPAN_TEMPLATE)));
   sh.querySelector('#tplcomp')?.addEventListener('click', () => compositeSheet(null, { title: '', components: [] }));
   const del = sh.querySelector('[data-a=goal-del-x]'); if (del) del.onclick = (e) => { e.stopPropagation(); if (!confirm(`¿Eliminar «${g.title}»? Si lo cierras en vez de eliminarlo, queda en tu historial.`)) return; tomb(g.id); S.goals = S.goals.filter(x => x.id !== g.id); closeSheet(); save(); };
@@ -2315,6 +2357,7 @@ function sheetSubmit(kind, data, f) {
     const prevG = S.goals.find(x => x.id === id); const tgt = Number(String(data.target).replace(',', '.')); const baseline = prevG?.auto?.metric === auto?.metric && prevG?.baseline != null ? prevG.baseline : auto?.type === 'whoop' && !E.WHOOP_METRICS[auto.metric]?.week ? (E.metricValue(auto.metric, now().date, auto.window || 7) ?? null) : null;
     if (auto?.type === 'whoop' && !data.dir && baseline != null && isFinite(tgt)) auto.dir = baseline > tgt ? 'down' : 'up';
     const g = { id: id || E.uid(), title: String(data.title || '').trim() || 'Objetivo', faction: data.faction || null, target: isFinite(tgt) && tgt > 0 ? tgt : 1, unit, baseline, deadline: data.deadline && (id || data.deadline >= now().date) ? data.deadline : null, auto, adapt: !!data.adapt, start: S.goals.find(x => x.id === id)?.start || now().date, milestones, current: S.goals.find(x => x.id === id)?.current || 0 };
+    const gd = daysFrom(data, 'gd'); if (!id && gd.length) g.auto = repeatOf(g.title, gd, Number(data.gminutes) || 30, { faction: g.faction });
     if (id) S.goals = S.goals.map(x => x.id === id ? g : x); else S.goals.push(g);
   }
   if (kind === 'composite') {
@@ -2454,3 +2497,6 @@ setInterval(liveTick, 1000); setInterval(() => { if (!document.hidden && !docume
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pullState(); pendingNav(); } });
 // sin cobertura: lo que marques se guarda en el dispositivo y se sube solo al volver la conexión
 window.addEventListener('online', () => { if (S) pushState(); pullState(); });
+
+// La app se queda fija: sin zoom con pellizco
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });

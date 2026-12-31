@@ -690,26 +690,9 @@ export function weekCompliance(s, date, ctx = {}) {
 }
 
 // ───────────────────────── notificaciones ─────────────────────────
-const LINES = {
-  exigente: {
-    wake: ['Arriba.', 'Hora de levantarse. La primera hora decide el día.'],
-    gym: ['{t}. Sin negociar.', '{t}. Ve aunque no te apetezca.'], run: ['{t}. Zapatillas puestas ya.'], workout: ['{t}.'], core: ['{t}. 12 minutos en el suelo.'],
-    study: ['{t}. Móvil boca abajo, 50 minutos.', '{t}. Las notas se ganan hoy.'], habit: ['{t}. Ahora, no luego.'], aptitud: ['{t}. Práctica deliberada.'], project: ['{t}. Avanza un paso.'],
-    meal: ['{t}{d}.'], close: ['Cierre del día: marca lo hecho y apunta lo nuevo.'], plan: ['¿Cómo se presenta la semana? Planifícala ahora.'],
-    commute: ['Sal ya. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'],
-    missed: ['No has marcado «{t}». Hazlo o justifícalo.'], final: ['Último aviso: «{t}». Se bloquea el móvil en breve.'],
-  },
-  mentor: {
-    wake: ['Buenos días.'], gym: ['{t}. Tu constancia suma.'], run: ['{t}. Ritmo cómodo.'], workout: ['{t}.'], core: ['{t}.'],
-    study: ['{t}. 50 minutos de foco.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'], meal: ['{t}{d}.'], close: ['Cierre del día: ¿qué tal ha ido?'], plan: ['Toca planificar la semana.'],
-    commute: ['Hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'], missed: ['«{t}» sigue pendiente.'], final: ['«{t}» pendiente: el móvil se bloqueará si no lo resuelves.'],
-  },
-  amable: {
-    wake: ['Buenos días.'], gym: ['{t} cuando puedas.'], run: ['{t}.'], workout: ['{t}.'], core: ['{t}.'], study: ['{t}.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'],
-    meal: ['{t}{d}.'], close: ['¿Repasamos el día?'], plan: ['¿Planificamos la semana?'], commute: ['Es hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'],
-    missed: ['Recuerda marcar «{t}».'], final: ['«{t}» sigue pendiente.'],
-  },
-};
+// Avisos: qué toca y nada más
+const LINES = { exigente: { wake: ['Hora de levantarse.'], gym: ['{t}.'], run: ['{t}.'], workout: ['{t}.'], core: ['{t}.'], study: ['{t}.'], habit: ['{t}.'], aptitud: ['{t}.'], project: ['{t}.'], meal: ['{t}{d}.'], close: ['Marca lo hecho y apunta lo nuevo.'], plan: ['Planifica la semana.'],
+  commute: ['Hora de salir. {d}.'], class: ['En 10 min: {t}{d}.'], reminder: ['{t}.'], fixed: ['{t}.'], missed: ['Sin marcar: «{t}».'], final: ['«{t}» sin hacer. El móvil se bloquea en breve.'] } };
 export function coach(s, kind, b, key) {
   const set = (LINES[s.profile?.tone] || LINES.exigente)[kind] || LINES.exigente.fixed;
   const d = b.detail ? (kind === 'class' ? ' · ' + b.detail : kind === 'meal' ? ': ' + b.detail : b.detail) : '';
@@ -758,7 +741,7 @@ function notificationsForPlan(s, plan, ctx = {}) {
     if (T.protein && T.protein - prot > 20) out.push({ key: `${d}:protein`, at: hm('20:00'), title: `Te faltan ${T.protein - prot} g de proteína`, body: 'Tenlo en cuenta en la cena.', url: '#/salud' });
     if (T.water && water < T.water / 2) out.push({ key: `${d}:water`, at: hm('17:00'), title: 'Vas corto de agua', body: `${(water / 1000).toFixed(1).replace('.', ',')} de ${(T.water / 1000).toFixed(1).replace('.', ',')} L. Un vaso ahora.`, url: '#/hoy' });
   }
-  if (intensity !== 'clave') out.push({ key: `${d}:midday`, at: hm('13:15'), title: `Mitad del día · ${prog.pct} %`, body: prog.pct >= 50 ? 'Buen ritmo.' : 'Vas por detrás. Recupera en el próximo hueco.', url: '#/hoy' });
+  if (intensity !== 'clave') out.push({ key: `${d}:midday`, at: hm('13:15'), title: `Mitad del día · ${prog.pct} %`, body: prog.pct >= 50 ? 'Quedan ' + (prog.total - prog.done) + '.' : 'Quedan ' + (prog.total - prog.done) + '. Recupera en el próximo hueco.', url: '#/hoy' });
   return out.sort((a, b) => a.at - b.at);
 }
 

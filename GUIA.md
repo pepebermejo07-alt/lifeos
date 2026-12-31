@@ -218,6 +218,10 @@ Escribe en Hoy o dile a Siri «recuérdame llamar al banco mañana a las 10», �
 
 Baja en Hoy y verás las seis métricas de Healthspan que Whoop manda solas, lo que más te acerca hoy y tus datos del día. Las nueve están en 2027, dentro del objetivo. Toca una para ver su evolución. VO₂ máx y masa magra se apuntan a mano, porque Whoop no las comparte con otras apps. Las metas se cambian en «Metas».
 
+## 7b13. Pegar mi configuración
+
+En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el texto y quedan puestos objetivos, rutinas, hábitos, horario y comidas. Al crear un objetivo que se repite, elige los días y los minutos ahí mismo: el hábito o el gym se crean solos.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.
