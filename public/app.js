@@ -306,14 +306,16 @@ function healthNext(comps, p, n) {
   }
   return comps.some(c => c.state === 'ok') ? 'Todo lo que se mide va en su sitio. Hoy, mantener.' : '';
 }
+const healthCell = (c) => { const v = c.week != null ? c.week : c.value; const pct = v == null ? 0 : Math.max(3, Math.min(100, (c.down ? c.target / v : v / (c.target || 1)) * 100)); const u = E.METRICS[c.metric]?.unit || '';
+    return `<button class="hm ${c.state}" data-a="hmetric" data-v="${c.metric}"><span class="hmn">${HSHORT[c.metric] || esc(c.name)}</span><b class="num">${nf(v)}</b><i class="hmb"><i style="width:${pct}%"></i></i><small>${c.down ? 'máx. ' : c.week != null ? 'de ' : 'meta '}${nf(c.target)}${/^min/.test(u) ? ' min' : u === 'h' ? ' h' : u === '%' ? ' %' : ''}</small></button>`; };
 function healthBlock(p, n) {
   const W = SERVER.whoop; const { g, comps } = healthComps(n); if (!W && !g) return ''; const T = W?.history?.[n.date] || {}; const rec = W?.recovery?.date === n.date ? W.recovery : null, sl = W?.sleep?.date === n.date ? W.sleep : null;
   const day = [rec && ['Recuperación', nf(rec.score) + ' %'], rec && ['VFC', nf(rec.hrv) + ' ms'], rec && ['Pulso', nf(rec.rhr)], !rec && sl && ['Sueño', nf(sl.hours) + ' h'], T.strain != null && ['Esfuerzo', nf(T.strain)]].filter(Boolean);
-  const ok = comps.filter(c => c.state === 'ok').length, known = comps.filter(c => c.state !== 'nodata').length; const nx = healthNext(comps, p, n);
-  const cell = (c) => { const v = c.week != null ? c.week : c.value; const pct = v == null ? 0 : Math.max(3, Math.min(100, (c.down ? c.target / v : v / (c.target || 1)) * 100)); const u = E.METRICS[c.metric]?.unit || '';
-    return `<button class="hm ${c.state}" data-a="hmetric" data-v="${c.metric}"><span class="hmn">${HSHORT[c.metric] || esc(c.name)}</span><b class="num">${nf(v)}</b><i class="hmb"><i style="width:${pct}%"></i></i><small>${c.down ? 'máx. ' : c.week != null ? 'de ' : 'meta '}${nf(c.target)}${/^min/.test(u) ? ' min' : u === 'h' ? ' h' : u === '%' ? ' %' : ''}</small></button>`; };
-  return `<section class="hgoal"><div class="row hgh"><div class="grow"><b>${esc(g ? g.title.replace(/^.*·\s*/, '').replace(/^WHOOP /i, '') : 'Healthspan')}</b><span class="sub">${known ? `${ok} de ${comps.length} van bien` : 'Esperando los primeros datos'}</span></div>${g ? `<button class="btn sm" data-a="goal-edit" data-id="${g.id}">Metas</button>` : ''}</div>
-    ${nx ? `<p class="hnx">${esc(nx)}</p>` : ''}<div class="hgrid">${comps.map(cell).join('')}</div>
+  const known = comps.filter(c => c.state !== 'nodata').length, ok = comps.filter(c => c.state === 'ok').length; const nx = healthNext(comps, p, n);
+  // en Hoy, solo lo que llega solo de Whoop; las que se apuntan a mano y los pasos se ven dentro del objetivo
+  const few = comps.filter(c => !c.manual && c.metric !== 'steps').slice(0, 6);
+  return `<section class="hgoal"><div class="row hgh"><div class="grow"><b>${esc(g ? g.title.replace(/^.*·\s*/, '').replace(/^WHOOP /i, '') : 'Healthspan')}</b><span class="sub">${known ? `${ok} de ${comps.length} van bien` : 'Esperando los primeros datos'}</span></div>${g ? `<button class="btn sm" data-a="hs-all">Ver las ${comps.length}</button>` : ''}</div>
+    ${nx ? `<p class="hnx">${esc(nx)}</p>` : ''}<div class="hgrid">${few.map(healthCell).join('')}</div>
     ${day.length ? `<div class="hday">${day.map(([k, v]) => `<span>${k} <b class="num">${v}</b></span>`).join('')}</div>` : ''}
     ${g ? '' : `<button class="btn tint block" data-a="hs-goal" style="margin-top:12px">Hacerlo mi gran objetivo</button>`}
     ${!W ? `<button class="btn sm" data-go="ajustes" style="margin-top:12px">Conectar Whoop</button>` : W.updatedAt ? `<div class="sub" style="font-size:13px;margin-top:10px">Whoop, actualizado ${(() => { const m = Math.round((Date.now() - W.updatedAt) / 60000); return m < 2 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; })()}</div>` : ''}</section>`;
@@ -323,7 +325,7 @@ const HWHY = {
   steps: 'Media de 30 días. Si Whoop no comparte tus pasos, apúntalos aquí.', vo2max: 'Whoop no lo comparte con otras apps. Míralo allí y apúntalo cuando cambie.', leanMass: 'Whoop no la comparte con otras apps. Apúntala cuando te midas.', rhr: 'Media de 30 días. Cuanto más bajo, mejor suele estar tu forma.',
 };
 function healthMetric(k) {
-  const n = now(); const c = healthComps(n).comps.find(x => x.metric === k); if (!c) return; const m = E.METRICS[k]; const u = (m.unit || '').replace('/sem', '').replace('/día', ''); const H = SERVER.whoop?.history || {}; let pts, sub;
+  const n = now(); const c = healthComps(n).comps.find(x => x.metric === k) || (S.goals || []).filter(g => g.auto?.type === 'composite').flatMap(g => g.auto.components.map(c => E.componentStatus(S, c, n.date, ctx()))).find(x => x.metric === k); if (!c) return; const m = E.METRICS[k]; const u = (m.unit || '').replace('/sem', '').replace('/día', ''); const H = SERVER.whoop?.history || {}; let pts, sub;
   if (m.manual) { pts = (S.metrics?.[k] || []).slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-12).map(x => ({ v: x.value, label: E.prettyDate(x.date, { dow: false }) })); sub = 'Tus anotaciones'; }
   else if (m.week) { pts = Array.from({ length: 8 }, (_, i) => { const mon = E.addDays(E.mondayOf(n.date), -7 * (7 - i)); const any = Array.from({ length: 7 }, (_, j) => H[E.addDays(mon, j)]?.[k]).some(v => v != null); return { v: any ? E.weekSum(k, i === 7 ? n.date : E.addDays(mon, 6), ctx()) : null, label: 'Semana del ' + E.prettyDate(mon, { dow: false }) }; }); sub = 'Últimas 8 semanas'; }
   else { pts = Array.from({ length: 30 }, (_, i) => { const d = E.addDays(n.date, i - 29); return { v: E.whoopValue(k, d, 1, ctx()), label: E.prettyDate(d, { dow: false }) }; }); sub = 'Últimos 30 días'; }
@@ -867,8 +869,8 @@ function lineChart(pts, opts = {}) {
   let d = '', g = `<line x1="0" x2="${W}" y1="${H - pad}" y2="${H - pad}" stroke="var(--sep)"/>`;
   pts.forEach((p, i) => { if (p.v == null) return; d += (d ? 'L' : 'M') + sx(i).toFixed(1) + ',' + sy(p.v).toFixed(1); });
   g += `<path d="${d}" fill="none" stroke="${opts.c || 'var(--accent)'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  pts.forEach((p, i) => { if (p.v != null) g += `<g><title>${esc(p.label)}: ${p.v}${opts.unit || ''}</title><circle cx="${sx(i)}" cy="${sy(p.v)}" r="10" fill="transparent"/><circle cx="${sx(i)}" cy="${sy(p.v)}" r="${i === pts.length - 1 ? 4 : 0}" fill="${opts.c || 'var(--accent)'}" stroke="var(--card)" stroke-width="2"/></g>`; });
-  const last = vals.at(-1); g += `<text x="${W}" y="${sy(last.v) - 8}" text-anchor="end" font-size="11" font-weight="600" fill="var(--label)">${last.v}${opts.unit || ''}</text>`;
+  pts.forEach((p, i) => { if (p.v != null) g += `<g><title>${esc(p.label)}: ${String(p.v).replace('.', ',')}${opts.unit || ''}</title><circle cx="${sx(i)}" cy="${sy(p.v)}" r="10" fill="transparent"/><circle cx="${sx(i)}" cy="${sy(p.v)}" r="${i === pts.length - 1 ? 4 : 0}" fill="${opts.c || 'var(--accent)'}" stroke="var(--card)" stroke-width="2"/></g>`; });
+  const last = vals.at(-1); g += `<text x="${W}" y="${sy(last.v) - 8}" text-anchor="end" font-size="11" font-weight="600" fill="var(--label)">${String(last.v).replace('.', ',')}${opts.unit || ''}</text>`;
   g += `<text x="0" y="${H - 2}" font-size="10" fill="var(--label2)">${esc(pts[0].label)}</text><text x="${W}" y="${H - 2}" text-anchor="end" font-size="10" fill="var(--label2)">${esc(pts.at(-1).label)}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${esc(opts.aria || '')}">${g}</svg>`;
 }
@@ -1021,11 +1023,9 @@ function compositeSheet(g, tpl) {
   draw2();
 }
 function compositeCard(g, pr) {
-  return `<div class="goal" style="--c:${fc(g.faction)}"><div class="row"><div class="grow"><b style="font-size:17px">${esc(g.title)}</b><div class="sub">${pr.current} de ${pr.target} métricas en su umbral</div>${stateChip(pr)}</div>${gauge({ ...pr, current: `${pr.current}/${pr.target}`, down: false }, { unit: '' }, 104).replace(/≥ [^<]*</, 'métricas<')}</div>
-    <div style="margin-top:10px">${pr.composite.map(c => { const col = c.state === 'ok' ? 'var(--green)' : c.state === 'behind' ? 'var(--orange)' : 'var(--label3)'; const pct = c.value == null ? 0 : Math.min(100, Math.round((c.down ? c.target / c.value : c.value / (c.target || 1)) * 100));
-      return `<div class="wl" style="font-size:15px"><span class="dot" style="--c:${col}"></span><div class="grow"><div class="row"><span class="ellipsis grow">${esc(c.name)}</span><span class="num" style="font-weight:600">${c.value == null ? '—' : (c.value >= 100 ? Math.round(c.value).toLocaleString('es') : String(c.value).replace('.', ','))}<span class="tiny"> / ${c.down ? '≤' : '≥'}${c.target >= 1000 ? Number(c.target).toLocaleString('es') : String(c.target).replace('.', ',')}${c.max ? '–' + String(c.max).replace('.', ',') : ''} ${esc(c.unit || '')}</span></span></div>
-        <div class="bar" style="height:4px;margin-top:5px;--c:${col}"><i style="width:${pct}%"></i></div>${c.week != null ? `<div class="tiny" style="margin-top:3px">Esta semana: ${c.week} (deberías ir por ${c.expected})</div>` : ''}</div>${c.manual ? `<button class="btn sm" data-a="metric-set" data-v="${c.metric}">Apuntar</button>` : ''}</div>`; }).join('')}</div>
-    <div class="btns" style="margin-top:8px"><button class="btn sm right" data-a="goal-edit" data-id="${g.id}">Editar</button></div></div>`;
+  const n = now(); let p = {}; try { p = plan(n.date); } catch { } const nx = healthNext(pr.composite, p, n);
+  return `<section class="hfull"><div class="row hgh"><div class="grow"><b>${esc(g.title)}</b><span class="sub">${pr.current} de ${pr.target} van bien</span></div><button class="btn sm" data-a="goal-edit" data-id="${g.id}">Metas</button></div>
+    <div class="hsteps">${pr.composite.map(c => `<i class="${c.state}"></i>`).join('')}</div>${nx ? `<p class="hnx">${esc(nx)}</p>` : ''}<div class="hgrid flat">${pr.composite.map(healthCell).join('')}</div></section>`;
 }
 
 // ───────── CONEXIONES ─────────
@@ -1985,6 +1985,7 @@ document.addEventListener('click', async (ev) => {
       if (P0.bed != null && st + (b0.end - b0.start) > P0.bed) { toast('Hoy ya no cabe antes de dormir'); break; }
       M[id] = { start: st }; save(); toast(`${b0.title}: a las ${E.fmt(st % 1440)}`); break; }
     case 'mv-tomorrow': { const t = (S.tasks || []).find(x => x.id === id); if (!t) break; t.date = E.addDays(a.dataset.d || n.date, 1); t.updatedAt = Date.now(); save(); toast(`${t.title}: mañana`); break; }
+    case 'hs-all': go('ano'); setTimeout(() => document.querySelector('.hfull')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 500); break;
     case 'hmetric': healthMetric(v); break;
     case 'hs-goal': compositeSheet(null, structuredClone(E.HEALTHSPAN_TEMPLATE)); break;
     case 'rem-new': remSheet(); break; case 'rem-edit': closeSheet(); remSheet((S.reminders || []).find(r => r.id === id)); break;

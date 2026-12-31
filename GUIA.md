@@ -216,7 +216,7 @@ Escribe en Hoy o dile a Siri «recuérdame llamar al banco mañana a las 10», �
 
 ## 7b12. Tu gran objetivo, en Hoy
 
-Baja en Hoy y verás las métricas de Healthspan con su meta, lo que más te acerca hoy y tus datos del día de Whoop. Toca una para ver su evolución. VO₂ máx y masa magra se apuntan a mano, porque Whoop no las comparte con otras apps. Las metas se cambian en «Metas».
+Baja en Hoy y verás las seis métricas de Healthspan que Whoop manda solas, lo que más te acerca hoy y tus datos del día. Las nueve están en 2027, dentro del objetivo. Toca una para ver su evolución. VO₂ máx y masa magra se apuntan a mano, porque Whoop no las comparte con otras apps. Las metas se cambian en «Metas».
 
 ## 7c. Atajos y Siri
 
