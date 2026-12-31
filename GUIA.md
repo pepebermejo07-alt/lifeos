@@ -210,6 +210,10 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Dieta para unos días** (Mis dietas → Unos días). Al terminar vuelve la de siempre.
 - **Cuánto te importa cada área** (Ajustes → Facciones → Editar). A tope: aguanta exámenes y días cargados. Suave: nunca bloquea el móvil.
 
+## 7b11. Recordatorios
+
+Escribe en Hoy o dile a Siri «recuérdame llamar al banco mañana a las 10», «avísame en 20 minutos de sacar la pizza», «recuérdame pagar el alquiler el 1 de cada mes a las 10». Te llega un aviso a esa hora, una vez o repetido. No ocupan hueco, no cuentan en tu porcentaje y no bloquean el móvil. Puedes posponerlos una hora. Los ves todos en 2027 → Agenda. Para que suenen, los avisos tienen que estar activados en ese dispositivo.
+
 ## 7c. Atajos y Siri
 
 Todo está en **Ajustes → Atajos y Siri**, con cada paso dibujado como en el editor de Atajos y una lista de **Comprobación** que se pone en verde cuando cada atajo llama a LifeOS.

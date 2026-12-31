@@ -2,6 +2,7 @@
 // v2: todo lo define el usuario. El plan solo existe cuando la semana está planificada y aprobada.
 
 // ───────────────────────── catálogo ─────────────────────────
+import { remindersOn, parseReminder, repLabel, REM_RE } from './reminders.js';
 import { suppAdvice, suppGate, goalAdvice, spaceSupps } from './bank.js';
 // Dieta para unos días concretos (exámenes, viaje, volumen…): manda sobre la de siempre
 export function dietOn(s, date) { const x = (s.dietPlan || []).find(p => !s.deleted?.[p.id] && p.from <= date && p.to >= date); return x ? (s.diets || []).find(d => d.id === x.dietId && !s.deleted?.[d.id]) || null : null; }
@@ -591,6 +592,7 @@ export function buildDay(s, date, ctx = {}) {
     else if (w === 'pregym') { if (!g) { if (!sp.restDays) continue; at = (W ? wake + 30 : 9 * 60); } else at = Math.max(0, g.start - 30); }
     if (at == null) continue; push({ id: `supp:${sp.id}`, kind: 'supp', start: at, end: at + 2, title: sp.name, detail: sp.dose || '', faction: mf(s, 'nutrition'), checkable: true, critical: false });
   }
+  for (const r of remindersOn(s, date)) push({ id: r.id, kind: 'remind', start: r.at, end: r.at + 1, title: r.title, detail: r.r.rep ? 'Recordatorio, ' + repLabel(r.r) : 'Recordatorio', faction: null, checkable: true, critical: false });
   spaceSupps(blocks, s.supps || [], W && sleepOn(s, date) ? bed : null);
   blocks.sort((a, b) => a.start - b.start);
   for (const b of blocks) b.status = blockStatus(s, date, b.id);
@@ -602,7 +604,7 @@ export function buildDay(s, date, ctx = {}) {
 export function currentAptitude(s, date) { return s.aptitude?.months?.[date.slice(0, 7)] || null; }
 
 export function dayProgress(s, plan) {
-  const items = plan.blocks.filter(b => b.checkable);
+  const items = plan.blocks.filter(b => b.checkable && b.kind !== 'remind');
   const by = {}; let done = 0;
   for (const b of items) {
     const ok = isDoneLike(b.status); if (ok) done++;
@@ -713,8 +715,9 @@ export function coach(s, kind, b, key) {
   return pick(set, key).replace('{t}', b.title || '').replace('{d}', d);
 }
 export function notificationsFor(s, plan, ctx = {}) {
-  if (plan.paused) return [];
-  const fa = s.focus?.active; const fx = [];
+  const fx = remindersOn(s, plan.date).filter(r => !r.done).map(r => ({ key: `${plan.date}:${r.id}@${r.at}`, at: r.at, title: r.title, body: r.r.rep ? 'Recordatorio, ' + repLabel(r.r) + '.' : 'Me pediste que te lo recordara.', url: '#/hoy' }));
+  if (plan.paused) return fx;
+  const fa = s.focus?.active;
   if (fa?.minutes && !fa.pausedAt) { const endMin = fa.startMin + fa.minutes + Math.round((fa.pausedMs || 0) / 60000); if (fa.date === plan.date) fx.push({ key: `focus:${fa.start}`, at: endMin, title: 'Enfoque completado', body: `${fa.minutes} min${fa.subject ? ' de ' + fa.subject : ''}. Para el temporizador y descansa ${fa.minutes >= 50 ? 10 : 5} min.`, url: '#/focus' }); }
   return [...fx, ...notificationsForPlan(s, plan, ctx)];
 }
@@ -728,7 +731,7 @@ function notificationsForPlan(s, plan, ctx = {}) {
   const after = N.reminderAfter ?? 15, repeat = N.repeatAfter ?? 25;
   const out = []; const P = s.profile || {}; const name = (P.name || '').split(' ')[0]; const prog = dayProgress(s, plan);
   for (const b of plan.blocks) {
-    const k = b.kind;
+    const k = b.kind; if (k === 'remind') continue;
     if (k === 'sleep') { out.push({ key: `${d}:sleep`, at: b.start - 15, title: 'En 15 min, a dormir', body: b.detail, url: '#/hoy' }); continue; }
     if (k === 'class') { if (intensity !== 'clave') out.push({ key: `${d}:${b.id}:pre`, at: b.start - 10, title: b.title, body: coach(s, 'class', b, d + b.id), url: '#/hoy' }); continue; }
     if (k === 'commute') { if (b.id === 'commute:go' || b.id.startsWith('go:')) { out.push({ key: `${d}:${b.id}:pre`, at: b.start - 15, title: 'En 15 min sales', body: `${b.title}. Mira el tráfico.`, url: P.trafficUrl || '#/hoy' }); out.push({ key: `${d}:${b.id}`, at: b.start, title: 'Sal ya', body: coach(s, 'commute', b, d + b.id), url: P.trafficUrl || '#/hoy' }); } continue; }
@@ -868,10 +871,11 @@ const MRE = '(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setie
 const mIdx = (x) => MONTHS.indexOf(x === 'setiembre' ? 'septiembre' : x);
 const realDate = (y, m, d) => { const D = new Date(Date.UTC(y, m - 1, d)); return D.getUTCFullYear() === y && D.getUTCMonth() === m - 1 && D.getUTCDate() === d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null; };
 const p_esc = (x) => norm(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const cap1 = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
+export const cap1 = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
 // Entiende frases como «examen de macro el martes a las 9», «cena con Ana el viernes 21:30», «gym todos los lunes de 18 a 19:30»
-export function parseCapture(text, s, today) {
+export function parseCapture(text, s, today, nowMin = logicalNow(localNow(s?.profile?.tz || 'Europe/Madrid')).min) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim(); const t = norm(raw);
+  if (REM_RE.test(raw)) return parseReminder(raw, today, nowMin);
   if (!raw || !/[a-z0-9]/i.test(t)) return { kind: 'none' };
   if (/^(salgo|fiesta|me voy de fiesta)/.test(t)) return { kind: 'party' };
   let m;
@@ -978,7 +982,7 @@ export function parseCapture(text, s, today) {
   if (type === 'tarea' && time) return { kind: 'event', title: title || 'Plan', date: date || today, start: time, minutes: minutes || 60, placeId: place?.id || null, placeName: place?.name };
   return { kind: 'task', type, subject, date, time, minutes, title: title || (type !== 'tarea' ? cap1(type) : raw) };
 }
-function findDate(t, today) {
+export function findDate(t, today) {
   const y0 = Number(today.slice(0, 4)); let m;
   if ((m = t.match(new RegExp('\\b(\\d{1,2})\\s*(?:de\\s*)?' + MRE + '(?:\\s*(?:de\\s*)?(\\d{4}))?')))) { const mi = mIdx(m[2]); const y = m[3] ? Number(m[3]) : y0; let d = realDate(y, mi + 1, Number(m[1])); if (!d && !m[3]) d = realDate(y + 1, mi + 1, Number(m[1])); if (!d) return 'bad'; if (!m[3] && d < today) d = realDate(y + 1, mi + 1, Number(m[1])) || 'bad'; return d; }
   if ((m = t.match(/(?:^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s|$)/))) { const yy = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : y0; let d = realDate(yy, Number(m[2]), Number(m[1])); if (!d && !m[3]) d = realDate(yy + 1, Number(m[2]), Number(m[1])); if (!d) return 'bad'; if (!m[3] && d < today) d = realDate(yy + 1, Number(m[2]), Number(m[1])) || 'bad'; return d; }
@@ -991,7 +995,7 @@ function findDate(t, today) {
   return null;
 }
 // Quita de la frase las fechas, horas y palabras de tipo para dejar un título limpio
-function cleanTitle(raw) {
+export function cleanTitle(raw) {
   let x = ' ' + raw + ' ';
   x = x.replace(/\s(cada d[ií]a|a diario)(?=\s)/gi, ' ');
   const R = [new RegExp('\\s(el|del|para el|hasta el)?\\s*\\d{1,2}\\s*(de\\s*)?' + MRE.replace('(', '(?:') + '(\\s*(de\\s*)?\\d{4})?', 'gi'), /\s(el|del|para el)?\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?/gi,
@@ -1012,6 +1016,7 @@ export function applyCapture(s, x, date) {
   if (x.kind === 'none') return '';
   if (x.kind === 'classChange') { s.classChanges ??= {}; const c = (s.classChanges[x.date] ??= {}); if (x.all) c._all = true; else c[x.cid] = x.off ? { off: true } : { start: x.start, end: x.end }; return `${x.label}. Solo ese día; el resto de semanas sigue igual.`; }
   if (x.kind === 'error') return x.msg;
+  if (x.kind === 'reminder') { s.reminders ??= []; if (s.reminders.some(r => !s.deleted?.[r.id] && norm(r.title) === norm(x.title) && r.time === x.time && r.date === x.date)) return `${x.title} ya estaba apuntado.`; const r = { id: uid(), title: x.title, time: x.time, date: x.date, rep: x.rep || undefined, days: x.days || undefined, dom: x.dom || undefined, updatedAt: Date.now() }; s.reminders.push(r); return `Te aviso ${repLabel(r)} a las ${r.time}: ${r.title}.`; }
   if (x.kind === 'event' && (s.extraBlocks?.[x.date] || []).some(b => norm(b.title) === norm(x.title) && b.start === x.start)) return `${x.title} ya estaba apuntado.`;
   if (x.kind === 'event') { s.extraBlocks ??= {}; (s.extraBlocks[x.date] ??= []).push({ id: 'cap:' + uid(), kind: 'fixed', title: x.title, start: x.start, minutes: x.minutes, placeId: x.placeId || undefined }); return `${x.title}: ${prettyDate(x.date, { dow: true })} a las ${x.start}${x.placeName ? ` en ${x.placeName}, con su ida y vuelta` : ''}.`; }
   if (x.kind === 'recurring' && (s.recurring || []).some(r => !s.deleted?.[r.id] && norm(r.title) === norm(x.title) && r.start === x.start && String(r.days) === String(x.days))) return `${x.title} ya está en tu semana.`;
@@ -1222,7 +1227,7 @@ export function mergeStates(remote, local) {
   out.focus = { sessions: byId(remote.focus?.sessions, local.focus?.sessions), active: (local.focus?.at || 0) >= (remote.focus?.at || 0) ? local.focus?.active || null : remote.focus?.active || null, at: Math.max(local.focus?.at || 0, remote.focus?.at || 0) };
   out.metrics = {}; for (const m of new Set([...Object.keys(remote.metrics || {}), ...Object.keys(local.metrics || {})])) out.metrics[m] = byId(remote.metrics?.[m], local.metrics?.[m], x => x.date);
   const newer = (a = [], b = []) => { const R = new Map((a || []).map(x => [x.id, x])); return byId(a, b).map(x => { const r = R.get(x.id); return r && (r.updatedAt || 0) > (x.updatedAt || 0) ? r : x; }); };
-  for (const k of ['supps', 'places', 'diets', 'dietPlan', 'trips', 'meetings', 'gifts', 'delegated', 'programs']) if (remote[k] || local[k]) out[k] = newer(remote[k], local[k]);
+  for (const k of ['reminders', 'supps', 'places', 'diets', 'dietPlan', 'trips', 'meetings', 'gifts', 'delegated', 'programs']) if (remote[k] || local[k]) out[k] = newer(remote[k], local[k]);
   for (const k of ['swaps', 'moves']) if (remote[k] || local[k]) { out[k] = { ...(remote[k] || {}) }; for (const [d, v] of Object.entries(local[k] || {})) out[k][d] = { ...(out[k][d] || {}), ...v }; }
   for (const k of ['highlight', 'classChanges', 'health']) if (remote[k] || local[k]) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   for (const k of ['extraBlocks', 'overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };

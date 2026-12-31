@@ -55,7 +55,7 @@ export default async function handler(req, res) {
     }
     if (cmd === 'add') {
       if (!String(text).trim()) return say(res, 'No te he oído. Prueba otra vez.');
-      const msg = E.applyCapture(st, E.parseCapture(String(text), st, n.date), n.date);
+      const msg = E.applyCapture(st, E.parseCapture(String(text), st, n.date, n.min), n.date);
       st.updatedAt = Date.now(); await db.saveState(u, st); return say(res, msg);
     }
     if (cmd === 'excuse') {
