@@ -237,6 +237,7 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Bloqueo en el iPad**: crea en el iPad la misma automatización de Atajos que en el iPhone.
 - **Sueño**: con «Dormir lo que pida Whoop», la hora de acostarte sale de las horas que necesitas según Whoop.
 - **Ducha y cambiarte**: en Salud, Entreno, pones los minutos y se reservan al volver.
+- **Mapa del cuerpo y fuerza**: en Salud, Entreno, ves qué músculos llevas trabajados esta semana y cómo sube tu fuerza en cada ejercicio.
 
 ## 7c. Atajos y Siri
 

@@ -651,3 +651,9 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 @media (max-width: 1100px) { input, select, textarea { font-size: max(16px, 1em) !important; } }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } label.chip { position: relative; min-height: 44px; }
 @media (min-width: 1000px) { .head::before, .sky::before, .stars, .ground::before { left: -100vmax !important; right: -100vmax !important; } }
+
+.bodymap { display: flex; justify-content: center; gap: clamp(12px, 5vw, 64px); padding: 8px 0 6px; }
+.bodymap svg { display: block; height: 300px; width: auto; max-width: 46%; }
+.bodymap .bod { fill: var(--label); opacity: .08; } .bodymap .mus { fill: var(--fill2); transition: fill-opacity .5s ease; }
+.msd { margin-top: 10px; } .msd summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: var(--accent); list-style: none; } .msd summary::-webkit-details-marker { display: none; }
+.spk { width: 60px; height: 24px; flex: none; } .spk polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

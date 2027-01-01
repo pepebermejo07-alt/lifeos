@@ -245,7 +245,7 @@ export function gymOpen(s, date) {
   const H = s.training?.gymHours; if (!H) return { from: 0, to: 1440 * 2 }; if ((H.closed || []).includes(date.slice(5))) return null;
   const h = isoDow(date) >= 6 || officialDay(s, date)?.holiday ? H.weekend || H.week : H.week; return h ? { from: hm(h[0]), to: hm(h[1]) } : { from: 0, to: 2880 };
 }
-const MUSC = { pierna: /prensa|sentadilla|hack|femoral|rumano|gemelo|pierna|cu[aá]dric|aductor|abductor|hip/i, pecho: /press (banca|inclin|plano|cerrado)|pec ?deck|apertura|cruce|pecho/i, espalda: /remo|jal[oó]n|dominad|pulldown/i, hombro: /lateral|militar|hombro|posterior|face/i, brazo: /curl(?! femoral)|tr[ií]ceps|martillo/i };
+const MUSC = { pierna: /prensa|sentadilla|hack|femoral|rumano|gemelo|pierna|cu[aá]dric|aductor|abductor|hip/i, pecho: /press (banca|inclin|plano|cerrado)|pec ?deck|apertura|cruce/i, espalda: /remo|jal[oó]n|dominad|pulldown/i, hombro: /lateral|militar|hombro|posterior|face/i, brazo: /curl(?! femoral)|tr[ií]ceps|martillo/i };
 const musclesIn = (r) => Object.keys(MUSC).filter(k => (r?.exercises || []).some(e => MUSC[k].test(e)));
 // Rutinas de esta semana que no has hecho, primero la que trabaja lo que aún no has tocado
 export function missedGym(s, date) {
