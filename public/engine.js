@@ -66,7 +66,9 @@ export const isDoneLike = (st) => st === 'done' || st === 'excused';
 export const startDate = (s) => s?.settings?.startDate || null;
 export const isActive = (s, date) => !!s?.setupDone && (!startDate(s) || date >= startDate(s));
 export const weekOf = (s, date) => s.weeks?.[weekKey(date)] || null;
-export const weekApproved = (s, date) => !!weekOf(s, date)?.approved;
+// «Lo básico» hasta una fecha: sin entreno, estudio, comidas ni cierre. Solo lo que has pedido y lo que apuntes tú
+export const softOn = (s, date) => !!s?.settings?.softUntil && date < s.settings.softUntil;
+export const weekApproved = (s, date) => softOn(s, date) || !!weekOf(s, date)?.approved;
 export const planningAt = (s) => hm(s.settings?.planningAt || '19:00');
 // Semana que toca planificar: el domingo, la siguiente; si la actual no está aprobada, la actual.
 export function weekToPlan(s, date) {
@@ -249,7 +251,7 @@ const MUSC = { pierna: /prensa|sentadilla|hack|femoral|rumano|gemelo|pierna|cu[a
 const musclesIn = (r) => Object.keys(MUSC).filter(k => (r?.exercises || []).some(e => MUSC[k].test(e)));
 // Rutinas de esta semana que no has hecho, primero la que trabaja lo que aún no has tocado
 export function missedGym(s, date) {
-  const miss = [], cov = new Set(); let extra = 0; const sd = startDate(s); const comp = [];
+  const miss = [], cov = new Set(); let extra = 0; const sd = [startDate(s), s.settings?.softUntil].filter(Boolean).sort().at(-1); const comp = [];
   for (let d = mondayOf(date); d < date; d = addDays(d, 1)) {
     if (sd && d < sd) continue; const B = s.log?.[d]?.blocks || {}; const t = trainingFor(s, isoDow(d)); const rid = t?.startsWith('r:') ? t.slice(2) : null;
     if (rid) { if (isDoneLike(B.gym?.status)) { if (B.gym.status === 'done') musclesIn(routineById(s, rid)).forEach(m => cov.add(m)); } else miss.push({ date: d, id: rid }); }
@@ -319,7 +321,7 @@ export function routineById(s, id) { return (s.training?.routines || []).find(r 
 function trainingFor(s, dow) { return s.training?.days?.[dow] || null; } // 'run' | 'r:<id>' | null
 function weekStats(s, date) {
   const mon = mondayOf(date); const st = { gym: 0, run: 0, core: 0, gymPlan: 0, runPlan: 0, corePlan: 0 };
-  const sd0 = startDate(s);
+  const sd0 = [startDate(s), s.settings?.softUntil].filter(Boolean).sort().at(-1);
   for (let d = mon; d < date; d = addDays(d, 1)) {
     if (sd0 && d < sd0) continue; const dow = isoDow(d); const t = trainingFor(s, dow);
     if (t?.startsWith('r:')) st.gymPlan++; if (t === 'run') st.runPlan++; if ((s.training?.coreDays || []).includes(dow)) st.corePlan++;
@@ -389,10 +391,11 @@ export function buildDay(s, date, ctx = {}) {
     const b = { ...planningBlock(s, date, at), checkable: false };
     return { ...base, mode: 'sinplan', unplanned: true, blocks: [b] };
   }
+  const soft = softOn(s, date); if (soft) { const M = { ...(s.modules || {}) }; for (const k of ['training', 'study', 'nutrition', 'close', 'projects', 'wake']) M[k] = { ...(M[k] || {}), on: false }; s = { ...s, modules: M }; }
   const P = s.profile || {}; const T = s.training || {}; const dow = isoDow(date);
   const info = dayInfo(s, date); const mode = dayMode(s, date, ctx);
   const exam = mode === 'examen' ? examSoon(s, date) : null;
-  const ad = ctx._base ? { bedShift: 0, easy: false, cardio: false, habits: new Set(), extra: null, notes: [] } : goalAdaptations(s, date, ctx);
+  const ad = ctx._base || soft ? { bedShift: 0, easy: false, cardio: false, habits: new Set(), extra: null, notes: [] } : goalAdaptations(s, date, ctx);
   const light = info.load === 'lleno' || ['postfiesta', 'viaje', 'descanso'].includes(mode);
   const parked = (m) => info.park.includes(m);
   const term = mode === 'viaje' ? null : activeTerm(s, date);
@@ -402,7 +405,7 @@ export function buildDay(s, date, ctx = {}) {
   const push = (b) => { if (info.removed.includes(b.id)) return null; blocks.push({ checkable: true, critical: false, ...b }); return b; };
   const commute = Number(P.commuteMin) || 0, buffer = commute ? (P.commuteBuffer ?? 10) : 0;
 
-  if (exam) notes.push(`Modo examen: ${exam.subject || exam.title} el ${prettyDate(exam.date)}. Lo demás se recorta.`);
+  if (exam && !soft) notes.push(`Modo examen: ${exam.subject || exam.title} el ${prettyDate(exam.date)}. Lo demás se recorta.`);
   if (info.load === 'lleno') notes.push('Día lleno: solo lo imprescindible.');
   if (info.note) notes.push(info.note);
 
@@ -488,7 +491,7 @@ export function buildDay(s, date, ctx = {}) {
     const at = win ? fTo : dinnerAt; fastBlock = { id: `prog:${fastP.id}:${date}`, kind: 'fast', start: at, end: at + 5, title: win ? `Ventana de comidas · cierra a las ${fmt(fTo)}` : 'Sin cena · ayuno', detail: win ? `Comes de ${fmt(fFrom)} a ${fmt(fTo)}` : 'Márcalo antes de dormir', faction: fastP.faction || mf(s, 'nutrition'), critical: !!fastP.critical, programId: fastP.id };
   }
   // domingo: planificar la semana siguiente
-  if (dow === 7) fixed.push(planningBlock(s, date, planningAt(s)));
+  if (dow === 7 && !(soft && addDays(date, 1) < s.settings.softUntil)) fixed.push(planningBlock(s, date, planningAt(s)));
   for (const f of fixed) push(f);
   if (fastBlock) push(fastBlock);
 
@@ -587,6 +590,7 @@ export function buildDay(s, date, ctx = {}) {
     if ((light || exam) && !h.critical && !h.always && !boosted && !high(h.faction)) continue;
     const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted, checkable: !h.passive }; const hd = h.minutes || 15;
     if (h.at) { const st = hm(h.at); flex(hb, hd, { minStart: st, maxEnd: st + hd + 20 }) || flex(hb, hd, { minStart: st - 30, maxEnd: st + hd + 90 }) || flex(hb, hd, {}); }
+    else if (soft && !h.when) flex(hb, hd, { minStart: 19 * 60 }) || flex(hb, hd, {}); // sin saber nada de tu día, por la tarde
     else if (h.when === 'morning') flex(hb, hd, { maxEnd: 12 * 60 }) || flex(hb, hd, {});
     else flex(hb, hd, h.when === 'evening' ? { late: true } : {});
   }
@@ -709,6 +713,7 @@ export function lockStatus(s, now, ctx = {}) {
   const L = s.settings?.lock || {}; const { date, min } = now;
   if (L.enabled === false || !isActive(s, date)) return { locked: false, reasons: [] };
   const reasons = []; const nowISO = isoOf(date, min); const grace = L.graceMin ?? 30; const dow = isoDow(date);
+  if (softOn(s, date)) { const fa = s.focus?.active; if (fa && ctx.app && L.focusTimerLock !== false && !excused(s, `focusrun:${fa.start}`, nowISO)) reasons.push({ key: `focusrun:${fa.start}`, title: `Estás en enfoque${fa.subject ? ': ' + fa.subject : ''} (${Math.round(focusElapsed(fa, ctx.nowMs))} min)`, excusable: true, temp: true, focus: true }); return { locked: reasons.length > 0, reasons }; } // en «lo básico» solo bloquea el enfoque que tú enciendas
   if (L.onlyMine) { // solo bloquean los hábitos que hayas marcado como críticos
     const plan = weekApproved(s, date) ? (ctx.plan || buildDay(s, date, ctx)) : null;
     for (const h of s.habits || []) { if (!h.critical || s.deleted?.[h.id] || !habitOn(h, date)) continue; const id = `habit:${h.id}`; const b = plan?.blocks.find(x => x.id === id);
@@ -1658,7 +1663,7 @@ function programsDay(s, date, ctx, env, flex, push, notes) {
     try {
       if (p.type === 'read') {
         const r = readTarget(s, p, date); const days = p.config?.days?.length ? p.config.days : [1, 2, 3, 4, 5, 6, 7]; if (!days.includes(isoDow(date))) continue;
-        if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Añádelo en Lectura', faction: p.faction, programId: p.id, url: '#/lectura' }, 5); continue; }
+        if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Añádelo en Lectura', faction: p.faction, programId: p.id, url: '#/lectura' }, 5, softOn(s, date) ? { minStart: 19 * 60 } : {}); continue; }
         if (r.done || !r.per) continue;
         const it = { id: `prog:${p.id}:${date}`, kind: 'read', title: `Leer · ${r.book.title}`, detail: r.unit === 'chapters' ? `Capítulo${r.to > r.from ? 's' : ''} ${r.from}${r.to > r.from ? '–' + r.to : ''} · quedan ${r.left} días` : `Pág. ${r.from}–${r.to} · ${r.per} páginas · hasta el ${prettyDate(r.deadline, { dow: false })}`, faction: p.faction, critical: !!p.critical, programId: p.id, readTo: r.to, readUnit: r.unit, bookId: r.book.id };
         flex(it, r.min, p.config?.when === 'night' ? { late: true } : p.config?.when === 'morning' ? { maxEnd: 13 * 60 } : {});

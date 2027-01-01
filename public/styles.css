@@ -657,3 +657,5 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 .bodymap .bod { fill: var(--label); opacity: .08; } .bodymap .mus { fill: var(--fill2); transition: fill-opacity .5s ease; }
 .msd { margin-top: 10px; } .msd summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: var(--accent); list-style: none; } .msd summary::-webkit-details-marker { display: none; }
 .spk { width: 60px; height: 24px; flex: none; } .spk polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.softc { padding: 14px 16px; margin-top: 12px; }

@@ -60,6 +60,14 @@ async function pullState() {
 function migrate() {
   if (S?.profile && !S.m_nc) { S.m_nc = true; S.profile.commuteMin = 0; if (S.training) S.training.gymTravel = 0; }
   if (S?.version === 2 && S.appearance?.today && !S.appearance.today.some(c => c.id === 'panel')) { S.appearance.today.unshift({ id: 'panel', on: true }); const r = S.appearance.today.find(c => c.id === 'rings'); if (r) r.on = false; }
+  // 1 de enero de 2027: todo lo del curso espera al 18. Hasta entonces solo libro, creatina, finanzas, francés y los exámenes
+  if (S?.version === 2 && S.setupDone && !S.m_soft && now().date < '2027-01-18' && (S.training?.routines || []).length && (S.schedule?.terms || []).some(t => t.from === '2027-01-18')) {
+    const D = '2027-01-18'; S.m_soft = true; S.settings.softUntil = D; const t = Date.now();
+    for (const r of S.recurring || []) if (!r.from || r.from < D) { r.from = D; r.updatedAt = t; }
+    for (const h of S.habits || []) if (!h.critical && (!h.from || h.from < D)) { h.from = D; h.updatedAt = t; }
+    for (const q of S.programs || []) if (['run', 'write'].includes(q.type) && (!q.start || q.start < D)) { q.start = D; q.updatedAt = t; }
+    if (S.profile?.wake) S.profile.wake.from = D; save(false);
+  }
   // Solo la primerísima versión (sin número) se rehace, y antes se guarda una copia. Versiones nuevas nunca borran nada.
   if (S && !S.version) {
     try { localStorage.setItem(LS + ':backup-v1', JSON.stringify(S)); } catch { }
@@ -258,6 +266,7 @@ function viewHoy() {
   if (!isToday) h += `<div class="btns" style="margin:-4px 0 12px"><button class="btn sm" data-a="today">Volver a hoy</button></div>`;
   h += `<div class="chips"><button class="chip on" data-a="mode-pick" data-d="${d}">${p.official?.holiday && p.mode === 'finde' ? 'Festivo' : E.MODES[p.mode] || 'Normal'} ${svgS(I.down, 12)}</button><button class="chip ${p.party ? 'on' : ''}" data-a="party" data-d="${d}">${svgS(I.moon, 14)} ${p.party ? 'Salgo' : 'Salgo esta noche'}</button>${isToday ? `<button class="chip" data-go="focus">${svgS(I.bolt, 14)} Enfoque</button>` : ''}</div>`;
   h += officialRibbon(p.official || E.officialDay(S, d));
+  if (E.softOn(S, d)) h += `<div class="card softc"><div class="grow"><b>Solo lo básico hasta el ${E.prettyDate(E.addDays(S.settings.softUntil, -1), { dow: false })}</b><div class="sub">Lo demás empieza el ${E.prettyDate(S.settings.softUntil)}. Lo que apuntes tú sí sale.</div></div></div>`;
   if (p.notes.length) h += `<details class="card notes"><summary><span class="wh">${svgS(I.spark, 14)}<span>Plan ajustado</span></span><span class="sub" style="margin-left:8px">${p.notes.length} cambio${p.notes.length > 1 ? 's' : ''} por tu semana y tus objetivos</span><span class="right muted">›</span></summary>${p.notes.map(x => `<div class="note">• ${esc(x)}</div>`).join('')}</details>`;
   if (isToday) { const pend = (S.meetings || []).filter(m => !S.deleted?.[m.id] && !m.followed && (m.date < n.date || (m.date === n.date && E.hm(m.start) + (Number(m.minutes) || 60) <= n.min)) && m.date >= E.addDays(n.date, -3)); if (pend[0]) bpush(`<button class="banner info" data-a="meet-follow" data-id="${pend[0].id}">${svgS(I.spark, 22)}<div class="grow"><b>¿Algo nuevo de ${pend[0].kind === 'entrevista' ? 'la entrevista' : 'la reunión'}${pend[0].with ? ' con ' + esc(pend[0].with) : ''}?</b><br>Tareas, cosas que delegas o próximos pasos</div><span class="muted">›</span></button>`); if (p.trip) h += `<div class="note">${svgS(I.flag, 14)} Modo viaje · ${esc(p.trip.dest)} hasta el ${E.prettyDate(p.trip.to, { dow: false })}</div>`; }
   if (isToday) { const ex = (S.tasks || []).find(t => ['examen', 'parcial'].includes(t.type) && t.date && !S.deleted?.[t.id] && examGrade(t) == null && !t.gradeAsked && (t.date < n.date ? E.diffDays(n.date, t.date) <= 4 : t.date === n.date && n.min > E.hm(t.time || '09:00') + 150));
@@ -348,7 +357,7 @@ function vitals(p, n) {
   return `<div class="vitals">${V.map(([v, l, g, c]) => `<button ${g ? `data-go="${g}"` : 'data-a="arc-plan"'}><b class="num"${c ? ` style="color:${c}"` : ''}>${v}</b><span>${l}</span></button>`).join('')}</div>`;
 }
 // Primeros días: qué falta para que todo funcione en este dispositivo (desaparece solo)
-function startCard(n) {
+function startCard(n) { if (E.softOn(S, now().date)) return '';
   const sd = E.startDate(S); if (!sd || S.startCardOff || E.diffDays(n.date, sd) > 10 || n.date < sd) return '';
   const H = SERVER.usage?.health || {}; const dev = devName();
   const items = [
@@ -681,7 +690,7 @@ function viewAjustes() {
   h += `<div class="section">Módulos</div><div class="list">${Object.entries(E.MODULES).map(([k, m]) => `<div class="li"><div class="grow"><div>${m.name}</div><div class="sub">${m.desc}</div>${S.modules[k]?.on ? `<select data-bind="modules.${k}.faction" style="text-align:left;max-width:100%;margin-top:6px;font-size:15px;color:var(--accent)">${factionOpts(S.modules[k].faction)}</select>` : ''}</div>${bind(`modules.${k}.on`, 'checkbox')}</div>`).join('')}</div>`;
   h += `<div class="section">Lugares <button class="btn sm tint" data-a="place-new">Añadir</button></div><div class="list">${(S.places || []).filter(p => !S.deleted?.[p.id]).map(p => `<button class="li" style="width:100%;text-align:left" data-a="place-edit" data-id="${p.id}"><div class="grow"><div>${esc(p.name)}</div><div class="sub">${p.go || 0} min ida · ${p.back ?? p.go ?? 0} min vuelta${p.address ? ' · ' + esc(p.address) : ''}</div></div><span class="chev">›</span></button>`).join('') || '<div class="li"><div class="grow sub">Tus sitios (universidad, gimnasio, voluntariado) con lo que tardas en ir y volver.</div></div>'}${li('', '', 'Las clases son en', `<select data-bind="profile.uniPlaceId">${placeOpts(S.profile?.uniPlaceId)}</select>`, '')}</div>`;
   h += `<div class="section">Calendario oficial</div><div class="list">${li('', '', 'Festivos de Madrid 2027', bind('settings.official.on', 'checkbox', S.settings?.official?.on === false ? '' : 'checked'), '')}${li('', '', 'Locales de la ciudad (San Isidro, Almudena)', bind('settings.official.local', 'checkbox', S.settings?.official?.local === false ? '' : 'checked'), '')}${li('', '', 'Calendario de Comillas (vacaciones y exámenes)', bind('settings.official.uni', 'checkbox', S.settings?.official?.uni === false ? '' : 'checked'), '')}${li('', '', 'Santos y fechas señaladas', bind('settings.official.saints', 'checkbox', S.settings?.official?.saints === false ? '' : 'checked'), '')}</div><div class="tiny" style="margin:6px 4px 0">BOCM (Decreto 82/2026), Ayuntamiento de Madrid y calendario académico de Comillas 2026-27. Los festivos quitan las clases y el día pasa a modo libre.</div>`;
-  h += `<div class="section">Planificación</div><div class="list">${li(I.flag, '#5E5CE6', 'Empieza el', bind('settings.startDate', 'date'))}${li(I.week, '#5E5CE6', 'Planificar los domingos a las', bind('settings.planningAt', 'time'))}${li(I.week, '#5E5CE6', 'Modo examen (días antes)', bind('settings.examWindow', 'number', 'min="0" max="7"'))}</div>`;
+  h += `<div class="section">Planificación</div><div class="list">${li(I.flag, '#5E5CE6', 'Empieza el', bind('settings.startDate', 'date'))}${li('', '', 'Solo lo básico hasta el<div class="sub">Sin gimnasio, estudio, comidas ni bloqueos. Vacío: todo activo</div>', bind('settings.softUntil', 'date'), '')}${li(I.week, '#5E5CE6', 'Planificar los domingos a las', bind('settings.planningAt', 'time'))}${li(I.week, '#5E5CE6', 'Modo examen (días antes)', bind('settings.examWindow', 'number', 'min="0" max="7"'))}</div>`;
   if (E.mod(S, 'study') || (S.schedule?.terms || []).length || (S.recurring || []).length) {
     h += `<div class="section">Horario <button class="btn sm tint" data-a="rec-new">Bloque fijo</button></div><div class="list">`;
     for (const t of S.schedule?.terms || []) h += `<button class="li" style="width:100%;text-align:left" data-a="term-edit" data-id="${esc(t.name)}"><div class="grow"><div>${esc(t.name)}</div><div class="sub">${E.prettyDate(t.from, { dow: false })} – ${E.prettyDate(t.to, { dow: false })} · ${t.blocks.length} clases</div></div><span class="chev">›</span></button>`;
@@ -819,7 +828,7 @@ function panelCard(p, n) {
   const goal = (S.goals || [])[0]; if (goal) { const gp = E.goalProgress(S, goal, n.date); h += tile('Objetivo', `${gp.pct}%`, esc(goal.title), { icon: I.year, go: 'ano', c: fc(goal.faction) }); }
   return h + '</div>';
 }
-function overdueBanner(p, n) {
+function overdueBanner(p, n) { if (E.softOn(S, now().date)) return '';
   const missed = p.blocks.filter(b => b.checkable && !E.isDoneLike(b.status) && b.end <= n.min && b.kind !== 'remind' && b.kind !== 'plan' && b.kind !== 'close');
   if (!missed.length) return '';
   return `<div class="banner info" style="justify-content:space-between">${svgS(I.today, 22)}<div class="grow"><b>${missed.length === 1 ? '1 bloque' : missed.length + ' bloques'} sin hacer</b><br>${esc(missed.map(b => b.title).slice(0, 2).join(', '))}${missed.length > 2 ? '…' : ''}</div><button class="btn sm primary" data-a="reflow">Reajustar</button></div>`;
@@ -1682,7 +1691,7 @@ const WIDGETS = {
     return W_('m', `<div class="capbar"><textarea class="field" id="wcap" rows="1" placeholder="Apunta algo o «recuérdame…»"></textarea><button class="capgo" data-a="wcap" aria-label="Añadir">${svgS(I.plus, 20)}</button></div><div class="preview" id="wcapprev"></div>`, 'cap-w');
   } },
   plan: { name: 'Plan del día', size: 'l', render(p, n, d, isToday) {
-    return `<section class="w w-l w-tall"><div class="row" style="margin:0 4px 10px"><b style="font-size:22px;letter-spacing:-.01em">Plan</b><span class="sub" style="margin-left:6px">${E.fmt(p.wake ?? p.blocks[0]?.start ?? 0)}–${p.bed != null ? E.fmt(p.bed) : ''}</span><div class="btns right"><button class="btn sm" data-a="day" data-d="${E.addDays(d, -1)}">‹</button><button class="btn sm" data-a="day" data-d="${E.addDays(d, 1)}">›</button></div></div><div class="timeline">${(() => { const row = (b) => itemRow(b, d, isToday ? n.min : (d < n.date ? 99999 : -1)); if (!isToday) return p.blocks.map(row).join(''); const old = p.blocks.filter(b => b.end <= n.min && (E.isDoneLike(b.status) || !b.checkable)); if (old.length < 3) return p.blocks.map(row).join(''); const O = new Set(old.map(b => b.id)); return `<details class="earlier" ${old.some(b => expanded === d + b.id) || earlierOpen ? 'open' : ''}><summary>Lo anterior, ${old.length} bloques</summary>${old.map(row).join('')}</details>` + p.blocks.filter(b => !O.has(b.id)).map(row).join(''); })()}</div></section>`;
+    return `<section class="w w-l w-tall"><div class="row" style="margin:0 4px 10px"><b style="font-size:22px;letter-spacing:-.01em">Plan</b><span class="sub" style="margin-left:6px">${E.softOn(S, p.date) ? '' : `${E.fmt(p.wake ?? p.blocks[0]?.start ?? 0)}–${p.bed != null ? E.fmt(p.bed) : ''}`}</span><div class="btns right"><button class="btn sm" data-a="day" data-d="${E.addDays(d, -1)}">‹</button><button class="btn sm" data-a="day" data-d="${E.addDays(d, 1)}">›</button></div></div><div class="timeline">${(() => { const row = (b) => itemRow(b, d, isToday ? n.min : (d < n.date ? 99999 : -1)); if (!isToday) return p.blocks.map(row).join(''); const old = p.blocks.filter(b => b.end <= n.min && (E.isDoneLike(b.status) || !b.checkable)); if (old.length < 3) return p.blocks.map(row).join(''); const O = new Set(old.map(b => b.id)); return `<details class="earlier" ${old.some(b => expanded === d + b.id) || earlierOpen ? 'open' : ''}><summary>Lo anterior, ${old.length} bloques</summary>${old.map(row).join('')}</details>` + p.blocks.filter(b => !O.has(b.id)).map(row).join(''); })()}</div></section>`;
   } },
   water: { name: 'Agua', size: 's', need: () => E.mod(S, 'nutrition'), render(p, n) {
     const ml = S.nutrition.water?.[n.date] || 0; const target = S.nutrition.targets?.water || 2000; const glasses = Math.max(4, Math.min(12, Math.round(target / 250))); const full = Math.floor(ml / 250);
@@ -1724,7 +1733,7 @@ const WIDGETS = {
     return W_('s', wHead(I.coin, 'Dinero', 'semana') + `<div class="v2">${fmtEur(sp)}</div>${lim ? `<div class="bar" style="margin-top:8px;--c:${sp > lim ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, sp / lim * 100)}%"></i></div>` : ''}<div class="tiny" style="margin-top:8px">${[x.bank?.ok ? 'Saldo ' + fmtEur(x.bank.balance) : '', x.trading212?.ok && x.trading212.total != null ? 'Cartera ' + fmtEur(x.trading212.total) : ''].filter(Boolean).join(' · ') || 'gastado'}</div>`);
   } },
   strip: { name: 'Semana', size: 'l', render(p, n) { return W_('l', weekStrip(n), 'strip-w'); } },
-  energy: { name: 'Energía', size: 'm', render(p, n) {
+  energy: { name: 'Energía', size: 'm', render(p, n) { if (E.softOn(S, n.date)) return '';
     const en = E.energyNow(S, n, ctx()); const W = 320, H = 86, a = en.wake - 30, b = en.wake + 17 * 60; const X = (m) => (m - a) / (b - a) * W, Y = (v) => H - 8 - v * (H - 22);
     let d = ''; for (let m = a; m <= b; m += 15) d += (m === a ? 'M' : 'L') + X(m).toFixed(1) + ' ' + Y(E.energyLevel(en.wake, m)).toFixed(1);
     const nx = X(Math.min(b, Math.max(a, n.min))), ny = Y(en.level); const col = { groggy: '#64D2FF', peak: 'var(--green)', dip: 'var(--orange)', peak2: 'var(--accent)', wind: '#64D2FF' };
@@ -1827,7 +1836,7 @@ function draw() {
   if (!S) { S = E.blankState({ start: null }); save(false); }
   if (!S.setupDone && !['setup', 'ajustes', 'ano', 'hoy'].includes(r)) { location.hash = '#/setup'; return; }
   const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach, justify: viewJustify, focus: viewFocus, lectura: viewLectura, atajos: viewAtajos, programas: viewProgramas, cartera: viewCartera, notas: viewNotas, agenda: viewAgenda };
-  if (r === 'hoy' && !viewDate && S.setupDone && S.lastBrief !== now().date && now().min < 13 * 60) { const p0 = plan(now().date); if (!p0.paused && !p0.unplanned) { location.hash = '#/brief'; return; } }
+  if (r === 'hoy' && !viewDate && S.setupDone && S.lastBrief !== now().date && !E.softOn(S, now().date) && now().min < 13 * 60) { const p0 = plan(now().date); if (!p0.paused && !p0.unplanned) { location.hash = '#/brief'; return; } }
   const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify', 'focus'].includes(r);
   const scroll = window.scrollY;
   app.innerHTML = v() + (full ? '' : tabbar(r));

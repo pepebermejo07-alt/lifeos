@@ -238,6 +238,7 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Sueño**: con «Dormir lo que pida Whoop», la hora de acostarte sale de las horas que necesitas según Whoop.
 - **Ducha y cambiarte**: en Salud, Entreno, pones los minutos y se reservan al volver.
 - **Mapa del cuerpo y fuerza**: en Salud, Entreno, ves qué músculos llevas trabajados esta semana y cómo sube tu fuerza en cada ejercicio.
+- **Solo lo básico**: en Ajustes, Planificación, pones hasta qué día quieres solo lo mínimo (sin gimnasio, estudio, comidas ni bloqueos).
 
 ## 7c. Atajos y Siri
 
