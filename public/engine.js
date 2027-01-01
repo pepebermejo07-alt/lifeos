@@ -262,6 +262,14 @@ export function missedGym(s, date) {
   return miss.sort((a, b) => sc(b) - sc(a) || a.date.localeCompare(b.date)).slice(extra);
 }
 const gTravelOf = (s) => !!placeOf(s, s.training?.gymPlaceId);
+// Misa: domingos y fiestas de precepto en España (calendario de la Conferencia Episcopal). Horario publicado por la parroquia de San Fernando
+const PRECEPTO = { '01-01': 'Santa María, Madre de Dios', '01-06': 'Epifanía del Señor', '03-19': 'San José', '07-25': 'Santiago Apóstol', '08-15': 'Asunción de la Virgen', '11-01': 'Todos los Santos', '12-08': 'Inmaculada Concepción', '12-25': 'Natividad del Señor' };
+export function massOn(s, date) {
+  if (!s.mass?.on) return null; const name = PRECEPTO[date.slice(5)] || null; if (!name && isoDow(date) !== 7) return null;
+  const y = date.slice(0, 4); let a = `${y}-06-30`; while (isoDow(a) !== 1) a = addDays(a, -1); let b = `${y}-09-01`; while (isoDow(b) !== 6) b = addDays(b, 1); const summer = date >= a && date <= b;
+  const o = officialDay(s, date); const t = activeTerm(s, date); const school = isoDow(date) <= 5 && !o?.holiday && !!t?.blocks.some(x => x.dow === isoDow(date)); // lectivo: por la mañana; si no, por la tarde
+  return { name, at: school ? (summer ? ['12:30', '20:00'] : ['08:30', '12:30', '19:00']) : summer ? ['20:00', '13:00', '12:00'] : ['19:00', '13:00', '12:00', '11:00'] };
+}
 export function officialDay(s, date) {
   const C = OFFICIAL[Number(date.slice(0, 4))]; const set = s.settings?.official || {}; if (!C || set.on === false) return null;
   const h = C.holidays.find(x => x[0] === date && (x[2] !== 'local' || set.local !== false));
@@ -490,8 +498,11 @@ export function buildDay(s, date, ctx = {}) {
     for (let i = fixed.length - 1; i >= 0; i--) if (out(fixed[i])) fixed.splice(i, 1);
     const at = win ? fTo : dinnerAt; fastBlock = { id: `prog:${fastP.id}:${date}`, kind: 'fast', start: at, end: at + 5, title: win ? `Ventana de comidas · cierra a las ${fmt(fTo)}` : 'Sin cena · ayuno', detail: win ? `Comes de ${fmt(fFrom)} a ${fmt(fTo)}` : 'Márcalo antes de dormir', faction: fastP.faction || mf(s, 'nutrition'), critical: !!fastP.critical, programId: fastP.id };
   }
+  const mass = massOn(s, date);
+  if (mass && mode === 'viaje') notes.push(`${mass.name || 'Domingo'}: día de misa, búscala donde estés.`);
+  else if (mass) { const dur = s.mass.minutes || 45; const go = Number(s.mass.go) || 0; const ok = mass.at.map(hm).find(t => !fixed.some(f => f.start < t + dur && f.end > t - go)) ?? hm(mass.at[0]); fixed.push({ id: 'misa', kind: 'fixed', start: ok, end: ok + dur, title: 'Misa', detail: `San Fernando${mass.name ? ' · ' + mass.name : ''}`, faction: null, checkable: true, url: mapsUrl({ address: 'Avenida de Alberto Alcocer 9, 28036 Madrid' }) }); }
   // domingo: planificar la semana siguiente
-  if (dow === 7 && !(soft && addDays(date, 1) < s.settings.softUntil)) fixed.push(planningBlock(s, date, planningAt(s)));
+  if (dow === 7 && !(soft && addDays(date, 1) < s.settings.softUntil)) { let at = planningAt(s); for (const f of [...fixed].sort((x, y) => x.start - y.start)) if (at < f.end && at + 20 > f.start && f.end < 23 * 60) at = f.end + (f.id === 'misa' ? 15 : 5); fixed.push(planningBlock(s, date, at)); } // si tienes algo a esa hora, después
   for (const f of fixed) push(f);
   if (fastBlock) push(fastBlock);
 
