@@ -68,7 +68,7 @@ export const isActive = (s, date) => !!s?.setupDone && (!startDate(s) || date >=
 export const weekOf = (s, date) => s.weeks?.[weekKey(date)] || null;
 // «Lo básico» hasta una fecha: sin entreno, estudio, comidas ni cierre. Solo lo que has pedido y lo que apuntes tú
 export const softOn = (s, date) => !!s?.settings?.softUntil && date < s.settings.softUntil;
-export const weekApproved = (s, date) => softOn(s, date) || !!weekOf(s, date)?.approved;
+export const weekApproved = (s, date) => softOn(s, date) || !!s?.settings?.autoWeek || !!weekOf(s, date)?.approved;
 export const planningAt = (s) => hm(s.settings?.planningAt || '19:00');
 // Semana que toca planificar: el domingo, la siguiente; si la actual no está aprobada, la actual.
 export function weekToPlan(s, date) {
@@ -502,7 +502,7 @@ export function buildDay(s, date, ctx = {}) {
   if (mass && mode === 'viaje') notes.push(`${mass.name || 'Domingo'}: día de misa, búscala donde estés.`);
   else if (mass) { const go = s.mass.go ?? 15, dur = (s.mass.minutes || 45) + 15; const ok = mass.at.map(hm).find(t => !fixed.some(f => f.start < t + dur && f.end > t - go)) ?? hm(mass.at[0]); fixed.push({ id: 'misa', kind: 'fixed', start: ok - go, end: ok + dur, title: 'Misa', detail: `San Fernando, ${fmt(ok)}`, faction: null, checkable: true, url: mapsUrl({ address: 'Avenida de Alberto Alcocer 9, 28036 Madrid' }) }); }
   // domingo: planificar la semana siguiente
-  if (dow === 7 && !(soft && addDays(date, 1) < s.settings.softUntil)) { let at = planningAt(s); for (const f of [...fixed].sort((x, y) => x.start - y.start)) if (at < f.end && at + 20 > f.start && f.end < 23 * 60) at = f.end + (f.id === 'misa' ? 15 : 5); fixed.push(planningBlock(s, date, at)); } // si tienes algo a esa hora, después
+  if (dow === 7 && !s.settings?.autoWeek && !(soft && addDays(date, 1) < s.settings.softUntil)) { let at = planningAt(s); for (const f of [...fixed].sort((x, y) => x.start - y.start)) if (at < f.end && at + 20 > f.start && f.end < 23 * 60) at = f.end + (f.id === 'misa' ? 15 : 5); fixed.push(planningBlock(s, date, at)); } // si tienes algo a esa hora, después
   for (const f of fixed) push(f);
   if (fastBlock) push(fastBlock);
 
