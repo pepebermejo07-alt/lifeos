@@ -242,7 +242,10 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Hoy, sencillo**: solo lo siguiente, el plan y dónde apuntar. «Ver más» enseña el resto.
 
 - **Tres facciones**: Físico, Personal y Profesional. En Hoy hay una tarjeta de cada una; al tocarla se abre lo suyo.
-- **Añadir**: un botón y una ficha (evento, examen, aviso o libro). Ya no hay que escribir frases.
+- **Añadir**: un botón y una ficha (evento, viaje, examen, aviso o libro). Ya no hay que escribir frases.
+- **Viajes**: del día que sales al que vuelves, con hora si quieres. Esos días no hay clases, fijos ni gimnasio.
+- **Quitar**: toca cualquier cosa en Hoy o en el Calendario. Lo que se repite puede quitarse solo ese día o siempre. Se puede deshacer.
+- **Dónde**: escribes el sitio que quieras y los minutos de ida y vuelta. Los que ya has usado salen como sugerencia.
 - **Hábitos**: salen en el plan el día que tocan, sin lista aparte. Se cambian en Ajustes → Hábitos.
 - **Gimnasio**: solo tus rutinas y su día. Los ejercicios se ven al editar una rutina o al apuntar pesos.
 - **Calendario**: el mes con tus objetivos y eventos. «Añadir» vale para un día, cada semana o cada día. Toca algo tuyo para cambiarlo o quitarlo.

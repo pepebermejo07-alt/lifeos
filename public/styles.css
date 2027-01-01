@@ -705,3 +705,7 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 .orb.m::after { width: 28px; height: 28px; margin: -14px 0 0 -14px; background: #EAF0FA; box-shadow: inset -8px -3px 0 1px #B9C7DE; }
 @keyframes corona { 0%, 100% { transform: scale(.94); opacity: .86; } 50% { transform: scale(1.07); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .orb::before { animation: none !important; } }
+
+.toast.und { display: flex; align-items: center; gap: 16px; pointer-events: auto; } .toast.und button { font-weight: 700; color: var(--accent); background: none; border: 0; font-size: inherit; padding: 4px 0; }
+.cd.trp { background: color-mix(in srgb, #F5A524 20%, transparent); } .cd.ta { border-radius: 16px 0 0 16px; } .cd.tz { border-radius: 0 16px 16px 0; } .cd.ta.tz { border-radius: 16px; }
+#evtyp button { padding-left: 2px; padding-right: 2px; }

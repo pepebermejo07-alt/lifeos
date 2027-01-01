@@ -77,7 +77,7 @@ export function weekToPlan(s, date) {
 }
 export function dayInfo(s, date) {
   const w = weekOf(s, date); const d = w?.days?.[date] || {};
-  return { load: d.load || 'normal', party: !!(d.party || s.log?.[date]?.party), fixed: d.fixed || [], note: d.note || '', removed: w?.removed?.[date] || [], park: w?.park || [], protect: w?.protect || [], focus: w?.focus || '' };
+  return { load: d.load || 'normal', party: !!(d.party || s.log?.[date]?.party), fixed: d.fixed || [], note: d.note || '', removed: [...(w?.removed?.[date] || []), ...Object.entries(s.skip?.[date] || {}).filter(([, v]) => v).map(([k]) => k)], park: w?.park || [], protect: w?.protect || [], focus: w?.focus || '' };
 }
 export function activeTerm(s, date) {
   if (!mod(s, 'study')) return null;
@@ -211,6 +211,7 @@ export const OFFICIAL = {
 };
 // Lugares: los pones tú (nombre, dirección, minutos de ida y de vuelta). Nada se calcula a ojo.
 export const placeOf = (s, id) => id ? (s.places || []).find(p => p.id === id && !s.deleted?.[p.id]) || null : null;
+export const evPlace = (s, x) => placeOf(s, x?.placeId) || (x?.where?.name ? { address: x.where.name, ...x.where } : null);
 export const mapsUrl = (p) => p?.address ? `https://maps.apple.com/?daddr=${encodeURIComponent(p.address)}` : null;
 // Duración de una sesión según tu rutina: series × (trabajo + descanso) + calentamiento. Los básicos descansan más.
 const BIG = /sentadilla|peso muerto|press banca|press militar|dominad|remo|hip thrust|zancad|prensa|squat|deadlift|bench/i;
@@ -283,7 +284,7 @@ export function officialList(s, from, to) { const out = []; for (let d = from; d
 
 export function dayMode(s, date, ctx = {}) {
   const o = s.overrides?.[date]?.mode; if (o) return o;
-  if (tripOn(s, date)) return 'viaje';
+  { const t = tripOn(s, date); if (t && !(t.from === date && t.start && t.from !== t.to) && !(t.from === t.to && t.start)) return 'viaje'; } // si sales a una hora, hasta entonces el día es normal
   if (mod(s, 'study') && examSoon(s, date)) return 'examen';
   if (dayInfo(s, addDays(date, -1)).party) return 'postfiesta';
   const { sleep } = whoopToday(ctx, date);
@@ -410,7 +411,8 @@ export function buildDay(s, date, ctx = {}) {
   const { recovery, sleep } = whoopToday(ctx, date);
   const red = recovery && recovery.score < 34, green = recovery && recovery.score >= 67;
   const blocks = []; const notes = [];
-  const push = (b) => { if (info.removed.includes(b.id)) return null; blocks.push({ checkable: true, critical: false, ...b }); return b; };
+  const gone = new Set(info.removed), out = (id) => gone.has(id) || (/^(go|back):/.test(id) && ['', 'rec:', 'exam:'].some(k => gone.has(k + id.replace(/^(go|back):/, '')))) || (/:after$/.test(id) && gone.has(id.slice(0, -6)));
+  const push = (b) => { if (out(b.id)) return null; blocks.push({ checkable: true, critical: false, ...b }); return b; };
   const commute = Number(P.commuteMin) || 0, buffer = commute ? (P.commuteBuffer ?? 10) : 0;
 
   if (exam && !soft) notes.push(`Modo examen: ${exam.subject || exam.title} el ${prettyDate(exam.date)}. Lo demás se recorta.`);
@@ -425,11 +427,14 @@ export function buildDay(s, date, ctx = {}) {
   for (const x of CC._extra || []) fixed.push({ id: `class:x:${x.id}`, kind: 'class', start: hm(x.start), end: hm(x.end), title: x.subject, detail: ['Clase extra', x.room].filter(Boolean).join(' · '), faction: mf(s, 'study'), checkable: false, place: 'uni', changed: true });
   if (mode !== 'viaje') for (const r of s.recurring || []) {
     if (!r.days?.includes(dow) || (r.from && date < r.from) || (r.to && date > r.to)) continue;
-    const st = hm(r.start), en = hm(r.end); const pl = placeOf(s, r.placeId); const goM = pl ? Number(pl.go) || 0 : Number(r.commuteMin) || 0, backM = pl ? Number(pl.back ?? pl.go) || 0 : Number(r.commuteMin) || 0;
+    const st = hm(r.start), en = hm(r.end); const pl = evPlace(s, r); const goM = pl ? Number(pl.go) || 0 : Number(r.commuteMin) || 0, backM = pl ? Number(pl.back ?? pl.go) || 0 : Number(r.commuteMin) || 0;
     if (goM) fixed.push({ id: `go:${r.id}`, kind: 'commute', start: st - goM, end: st, title: `Ir a ${pl?.name || r.title}`, detail: `${goM} min${pl?.address ? ' · ' + pl.address : ''}`, faction: r.faction, checkable: false, url: mapsUrl(pl) });
-    fixed.push({ id: `rec:${r.id}`, kind: 'fixed', start: st, end: en, title: r.title, detail: r.detail || '', faction: r.faction, critical: !!r.critical, checkable: !!r.critical || !!r.check, quick: !!r.check && !pl });
+    fixed.push({ id: `rec:${r.id}`, kind: 'fixed', start: st, end: en, title: r.title, detail: r.detail || (pl ? pl.name : ''), url: mapsUrl(pl) || undefined, faction: r.faction, critical: !!r.critical, checkable: !!r.critical || !!r.check, quick: !!r.check && !pl });
     if (backM) fixed.push({ id: `back:${r.id}`, kind: 'commute', start: en, end: en + backM, title: 'Vuelta', detail: `${backM} min`, faction: r.faction, checkable: false });
   }
+  for (const t of s.trips || []) { if (s.deleted?.[t.id] || date < t.from || date > t.to) continue; const a = date === t.from && t.start ? hm(t.start) : null, b = date === t.to && t.end ? hm(t.end) : null;
+    if (a != null) for (let i = fixed.length - 1; i >= 0; i--) if (fixed[i].end > a) fixed.splice(i, 1); // desde que sales, ni clases ni fijos
+    if (a != null) fixed.push({ id: `trip:${t.id}`, kind: 'fixed', trip: true, start: a, end: b != null && b > a ? b : 23 * 60, title: `Viaje a ${t.dest}`, faction: t.faction || null, checkable: false }); else if (b != null) fixed.push({ id: `trip:${t.id}`, kind: 'fixed', trip: true, start: Math.max(0, b - 60), end: b, title: `Vuelta de ${t.dest}`, faction: t.faction || null, checkable: false }); }
   for (const f of info.fixed) fixed.push({ id: `wk:${f.id}`, kind: 'fixed', start: hm(f.start), end: hm(f.end || f.start) || hm(f.start) + 60, title: f.title, faction: f.faction || null, checkable: false });
   for (const t of s.tasks || []) if (!t.done && t.date === date && t.time && t.leave && ['examen', 'parcial'].includes(t.type)) { const up = placeOf(s, P.uniPlaceId), bk = Number(up?.back ?? up?.go) || 0, en = hm(t.time) + (t.duration || t.minutes || 120);
     fixed.push({ id: `go:${t.id}`, kind: 'commute', start: hm(t.leave), end: hm(t.time), title: 'Salir hacia el examen', detail: 'Con margen para aparcar', faction: mf(s, 'study'), checkable: false, url: mapsUrl(up) }); if (bk) fixed.push({ id: `back:${t.id}`, kind: 'commute', start: en, end: en + bk, title: 'Vuelta', detail: `${bk} min`, faction: mf(s, 'study'), checkable: false }); }
@@ -437,9 +442,9 @@ export function buildDay(s, date, ctx = {}) {
     fixed.push({ id: `exam:${t.id}`, kind: 'exam', start: hm(t.time), end: hm(t.time) + (t.duration || t.minutes || 120), title: `${t.type === 'parcial' ? 'Parcial' : 'Examen'} · ${t.subject || t.title}`, faction: mf(s, 'study'), checkable: false });
   for (const e of s.calendar?.events || []) if (e.date === date && e.start && !e.allDay)
     fixed.push({ id: `cal:${e.uid}`, kind: 'cal', start: hm(e.start), end: e.end ? hm(e.end) : hm(e.start) + 60, title: e.title, faction: null, checkable: false });
-  for (const x of s.extraBlocks?.[date] || []) if (x.start) { const st = hm(x.start), en = st + (x.minutes || 60); const pl = placeOf(s, x.placeId); const g0 = pl ? Number(pl.go) || 0 : 0, b0 = pl ? Number(pl.back ?? pl.go) || 0 : 0;
-    if (g0) fixed.push({ id: `go:${x.id}`, kind: 'commute', start: st - g0, end: st, title: `Ir a ${pl.name}`, detail: `${g0} min${pl.address ? ' · ' + pl.address : ''}`, checkable: false, url: mapsUrl(pl) });
-    fixed.push({ checkable: true, ...x, start: st, end: en, detail: x.detail || (pl ? pl.name : '') });
+  for (const x of s.extraBlocks?.[date] || []) if (x.start) { const st = hm(x.start), en = st + (x.minutes || 60); const pl = evPlace(s, x); const g0 = pl ? Number(pl.go) || 0 : 0, b0 = pl ? Number(pl.back ?? pl.go) || 0 : 0;
+    if (g0) fixed.push({ id: `go:${x.id}`, kind: 'commute', start: st - g0, end: st, title: `Ir a ${pl.name}`, detail: `${g0} min${pl.address && pl.address !== pl.name ? ' · ' + pl.address : ''}`, checkable: false, url: mapsUrl(pl) });
+    fixed.push({ checkable: true, url: mapsUrl(pl) || undefined, ...x, start: st, end: en, detail: x.detail || (pl ? pl.name : '') });
     if (b0) fixed.push({ id: `back:${x.id}`, kind: 'commute', start: en, end: en + b0, title: 'Vuelta', detail: `${b0} min`, checkable: false }); }
   const later = []; agendaDay(s, date, fixed, later);
 
@@ -548,7 +553,7 @@ export function buildDay(s, date, ctx = {}) {
   }
   // entreno (y, al volver, el rato de ducha y cambiarte: una sola vez, después de lo último que hagas)
   const aft = Number(T.afterMin) || 0; const flexA = (item, dur, o, on) => { if (!on || !aft) return flex(item, dur, o); const b0 = flex(item, dur + aft, o); const b = b0 && blocks.find(x => x.id === item.id); if (b) { if (b.end - b.start === dur + aft) b.end -= aft; push({ id: `${item.id}:after`, kind: 'after', start: b.end, end: b.end + aft, title: 'Ducha y cambiarte', faction: item.faction, checkable: false }); } return b; };
-  const Tm = mod(s, 'training'); const runP = !parked('training') ? programsOf(s, date).find(p => p.type === 'run') : null;
+  const Tm = mod(s, 'training'); const runP = !parked('training') && mode !== 'viaje' ? programsOf(s, date).find(p => p.type === 'run') : null;
   let bike = false;
   if (Tm && !parked('training')) {
     const plan = trainingFor(s, dow); const ws = weekStats(s, date);
@@ -559,7 +564,8 @@ export function buildDay(s, date, ctx = {}) {
     if (!plan && date >= rt && free(date) || (!plan && date === rt)) { let k = 0; for (let d = rt < mondayOf(date) ? mondayOf(date) : rt; d < date; d = addDays(d, 1)) if (free(d)) k++; miss0 = missedGym(s, date <= rt ? date : (mondayOf(date) > rt ? mondayOf(date) : rt))[k] || null; }
     const missR = miss0 ? routineById(s, miss0.id) : null;
     const pb = s.planB?.[date] || (tripOn(s, date)?.routineId ? { id: tripOn(s, date).routineId } : null);
-    if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).map(e => exText(s, e, date)).join(' · ') + (gTravel && !pb ? ` · incluye ${gTravel} min de ida y vuelta${gpl?.name ? ' a ' + gpl.name : ''}` : ''), critical: true, dur: pb ? (pb.min || routineMinutes(r) || 40) : (routineMinutes(r) || T.gymMin || 75) + gTravel, routineId: r?.id, atGym: !pb && (r?.where || 'gym') === 'gym', url: !pb ? mapsUrl(gpl) : null }; }
+    if (mode === 'viaje' && !pb) w = null; // de viaje no hay gimnasio, salvo que elijas una rutina para el viaje
+    else if (plan?.startsWith('r:') || pb) { const r = pb ? (routineById(s, pb.id) || pb) : routineById(s, plan.slice(2)); w = { id: 'gym', kind: 'gym', title: r ? (pb ? 'Plan B · ' : '') + r.name : 'Entreno', detail: (green ? 'Recuperación alta: sube carga. ' : '') + (r?.exercises || []).map(e => exText(s, e, date)).join(' · ') + (gTravel && !pb ? ` · incluye ${gTravel} min de ida y vuelta${gpl?.name ? ' a ' + gpl.name : ''}` : ''), critical: true, dur: pb ? (pb.min || routineMinutes(r) || 40) : (routineMinutes(r) || T.gymMin || 75) + gTravel, routineId: r?.id, atGym: !pb && (r?.where || 'gym') === 'gym', url: !pb ? mapsUrl(gpl) : null }; }
     else if (plan === 'run') { const km = T.runKm || 3; w = { id: 'run', kind: 'run', title: `Correr ${String(km).replace('.', ',')} km`, detail: 'Ritmo cómodo', critical: true, dur: Math.round(10 + km * 7.5) }; }
     else if (missR && !light && !exam && T.compensate !== false && !ad.easy) w = { id: 'comp:gym', kind: 'gym', title: missR.name, detail: `Pendiente del ${DOWS[isoDow(miss0.date) - 1].toLowerCase()} · ` + (missR.exercises || []).map(e => exText(s, e, date)).join(' · '), critical: true, dur: (routineMinutes(missR) || T.gymMin || 75) + gTravel, routineId: missR.id, atGym: (missR.where || 'gym') === 'gym', url: mapsUrl(gpl) };
     else if (((ws.gymPlan - ws.gym > 0 && (!realToday(s) || date === realToday(s))) || (ad.extra && !(ad.extra === 'gym' && Object.values(T.days || {}).filter(x => x?.startsWith('r:')).length >= 4))) && !light && !exam && T.compensate !== false && !ad.easy) w = ad.extra === 'run' && !(ws.gymPlan - ws.gym > 0) ? { id: 'comp:run', kind: 'run', title: `Carrera extra · ${String(T.runKm || 3).replace('.', ',')} km`, detail: 'Objetivo por detrás', critical: false, dur: Math.round(10 + (T.runKm || 3) * 7.5) } : { id: 'comp:gym', kind: 'gym', title: 'Entreno de compensación', detail: `Te falta${ws.gymPlan - ws.gym > 1 ? 'n ' + (ws.gymPlan - ws.gym) + ' sesiones' : ' 1 sesión'} esta semana`, critical: true, dur: gymDur };
@@ -1403,7 +1409,7 @@ export function mergeStates(remote, local) {
   const newer = (a = [], b = []) => { const R = new Map((a || []).map(x => [x.id, x])); return byId(a, b).map(x => { const r = R.get(x.id); return r && (r.updatedAt || 0) > (x.updatedAt || 0) ? r : x; }); };
   for (const k of ['reminders', 'supps', 'places', 'diets', 'dietPlan', 'trips', 'meetings', 'gifts', 'delegated', 'programs']) if (remote[k] || local[k]) out[k] = newer(remote[k], local[k]);
   if (remote.finance?.accounts || local.finance?.accounts) out.finance = { ...(out.finance || {}), accounts: newer(remote.finance?.accounts, local.finance?.accounts) };
-  for (const k of ['swaps', 'moves']) if (remote[k] || local[k]) { out[k] = { ...(remote[k] || {}) }; for (const [d, v] of Object.entries(local[k] || {})) out[k][d] = { ...(out[k][d] || {}), ...v }; }
+  for (const k of ['swaps', 'moves', 'skip']) if (remote[k] || local[k]) { out[k] = { ...(remote[k] || {}) }; for (const [d, v] of Object.entries(local[k] || {})) out[k][d] = { ...(out[k][d] || {}), ...v }; }
   for (const k of ['highlight', 'classChanges', 'health']) if (remote[k] || local[k]) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
   out.extraBlocks = {}; for (const d of new Set([...Object.keys(remote.extraBlocks || {}), ...Object.keys(local.extraBlocks || {})])) out.extraBlocks[d] = byId(remote.extraBlocks?.[d], local.extraBlocks?.[d]);
   for (const k of ['overrides', 'reflow']) out[k] = { ...(remote[k] || {}), ...(local[k] || {}) };
