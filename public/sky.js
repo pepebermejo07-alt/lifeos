@@ -33,3 +33,10 @@ export function skyColors(date, min) {
 // Punto del arco para t entre 0 y 1: x en %, y en % desde arriba
 export const arcPt = (t) => [5 + 90 * t, 92 - Math.sin(Math.PI * t) * 78];
 export const arcPath = (a, b, n = 48) => Array.from({ length: n + 1 }, (_, i) => arcPt(a + (b - a) * i / n)).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('');
+
+// Cuánto calienta el color del sol: 1 pegado al horizonte, 0 en lo alto
+const rgb = (a, b, t) => a.map((x, i) => Math.round(x * (1 - t) + b[i] * t)).join(',');
+export function sunTone(date, min) {
+  const { rise, set } = sunTimes(date), w = 1 - Math.max(0, Math.min(1, Math.min(min - rise, set - min) / 170));
+  return { core: rgb([255, 250, 232], [255, 214, 158], w), glow: rgb([255, 232, 170], [255, 152, 84], w), size: (1 + .22 * w).toFixed(3) };
+}

@@ -1,4 +1,4 @@
-import { skyColors, arcPt, arcPath } from './sky.js';
+import { skyColors, arcPt, arcPath, sunTone } from './sky.js';
 import * as E from './engine.js';
 import * as B from './bank.js';
 import { remindersOn, repLabel } from './reminders.js';
@@ -313,21 +313,38 @@ function dayT(p, n) {
   const f = (m) => Math.max(0, Math.min(1, (m - a) / (b - a))); f.a = a; f.b = b; return f;
 }
 function skyScene(p, n) {
-  const f = dayT(p, n); const k = skyColors(n.date, n.min); const t = f(n.min); const out = n.min < f.a || n.min > f.b; const [sx, sy] = out ? [82, 26] : arcPt(t);
+  const f = dayT(p, n); const k = skyColors(n.date, n.min); const t = f(n.min); const out = n.min < f.a || n.min > f.b; SUN.f = out ? null : f; SUN.date = n.date; const shown = !out && SUN.run ? SUN.t : t; const [sx, sy] = out ? [82, 26] : arcPt(shown), tn = sunTone(n.date, n.min);
   const ini = (S.profile.name || '·').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
   // solo una marca fina en lo principal: lo crítico y lo que has elegido como importante
   const seen = new Set(); const beads = p.blocks.filter(b => b.checkable && (b.critical || b.highlight) && !['plan', 'close', 'wake', 'supp', 'remind'].includes(b.kind) && b.id !== 'wake' && !seen.has(b.title) && seen.add(b.title)).slice(0, 5).map(b => { const [x, y] = arcPt(f(b.start)); return `<i class="mark" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${E.fmt(b.start)} ${esc(b.title)}"></i>`; }).join('');
   arcBlocks = p.blocks.filter(b => b.checkable && b.kind !== 'plan').map(b => [arcPt(f(b.start))[0], b.id]);
-  return `<section class="sky ${k.night ? 'isnight' : ''}" style="--sx:${sx.toFixed(2)}%;--sy:${sy.toFixed(2)}%">${k.night ? '<div class="stars"></div>' : ''}
+  return `<section class="sky ${k.night ? 'isnight' : ''}" style="--sx:${sx.toFixed(2)}%;--sy:${sy.toFixed(2)}%;--sc:${tn.core};--sg:${tn.glow};--ss:${tn.size}"><div class="stars ${k.night ? 'on' : ''}"></div>
     <div class="skytop"><div><b>${esc(E.prettyDate(n.date).replace(/^./, x => x.toUpperCase()))}</b><span>${esc(cheer(p, n))}</span></div><button class="skyb" data-go="coach" aria-label="Coach">${svgS(I.spark, 18)}</button><button class="skyb" data-go="ajustes" aria-label="Ajustes">${esc(ini)}</button></div>
     <div id="live">${liveCard(p, n)}</div>
-    <div class="arc" id="arc" role="img" aria-label="Tu día de ${E.fmt(f.a)} a ${E.fmt(f.b)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="a0" d="${arcPath(0, 1)}"/>${!out && t > 0 ? `<path class="a1" d="${arcPath(0, t)}"/>` : ''}</svg>${beads}<div class="${k.sun ? 'sun' : 'moon'}"></div></div>
+    <div class="arc" id="arc" role="img" aria-label="Tu día de ${E.fmt(f.a)} a ${E.fmt(f.b)}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="a0" d="${arcPath(0, 1)}"/>${!out && t > 0 ? `<path class="a1" d="${arcPath(0, shown)}"/>` : ''}</svg>${beads}<div class="orb s ${k.sun ? 'on' : ''}"></div><div class="orb m ${k.sun ? '' : 'on'}"></div></div>
   </section><!--sheet-->`;
 }
 let earlierOpen = false, arcBlocks = [];
+// El sol recorre el arco de verdad: al abrir, el día pasa desde que te levantas hasta ahora; después avanza solo, segundo a segundo
+const SUN = { f: null, date: null, t: 0, run: 0, last: 0 };
+function sunAt(t, min, sky) {
+  const el = $('.sky'); if (!el || !$('#arc')) return false; SUN.t = t; const [x, y] = arcPt(t), k = skyColors(SUN.date, min), c = sunTone(SUN.date, min), st = el.style;
+  st.setProperty('--sx', x.toFixed(3) + '%'); st.setProperty('--sy', y.toFixed(3) + '%'); st.setProperty('--sc', c.core); st.setProperty('--sg', c.glow); st.setProperty('--ss', c.size);
+  k.c.forEach((v, i) => sky ? st.setProperty('--k' + i, v) : st.removeProperty('--k' + i));
+  el.querySelector('.orb.s')?.classList.toggle('on', k.sun); el.querySelector('.orb.m')?.classList.toggle('on', !k.sun); el.querySelector('.stars')?.classList.toggle('on', k.night);
+  el.querySelector('.a1')?.setAttribute('d', arcPath(0, Math.max(.001, t))); return true;
+}
+const minNow = () => { const r = realNow(); return now().min + (r.sec ?? new Date().getSeconds()) / 60; };
+function sunPlay() {
+  SUN.last = Date.now(); if (!SUN.f || SUN.run || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const f = SUN.f, end = f(minNow()); if (end < .02) return; const D = 1300 + 1100 * end; let t0 = null; SUN.run = 1; sunAt(0, f.a, true);
+  const step = (ts) => { t0 ??= ts; const x = Math.min(1, (ts - t0) / D), e = x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2, t = end * e; const ok = sunAt(t, f.a + t * (f.b - f.a), x < 1); if (ok && x < 1) requestAnimationFrame(step); else SUN.run = 0; };
+  requestAnimationFrame(step);
+}
+const sunTick = () => { if (!document.hidden) { if (Date.now() - SUN.last < 20 * 60000) SUN.last = Date.now(); else if (route() === 'hoy' && !viewDate) { sunPlay(); return; } } if (SUN.f && !SUN.run && route() === 'hoy' && !viewDate && !document.hidden) { const m = minNow(); if (m <= SUN.f.b) sunAt(SUN.f(m), m, false); } };
 function wireArc() {
   const ed = $('.earlier'); if (ed) ed.ontoggle = () => { earlierOpen = ed.open; };
-  const el = $('#arc'); if (!el) return;
+  const el = $('#arc'); if (!el) return; if (Date.now() - SUN.last > 20 * 60000) sunPlay(); // al abrir, no en cada cambio de pestaña
   el.onclick = (e) => { const r = el.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 100; const best = arcBlocks.slice().sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0];
     if (!best) return; const id = best[1]; expanded = now().date + id; draw(); document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 }
@@ -1944,6 +1961,7 @@ function splitCapture(text) {
 }
 const applyCap = (x) => E.applyCapture(S, x, now().date);
 function liveTick() {
+  sunTick();
   if (!S?.setupDone && route() !== 'hoy') return;
   const n = now();
   if (n.min !== lastMinute) { lastMinute = n.min; if (['hoy', 'lock'].includes(route()) && !document.querySelector('.sheet') && !document.activeElement?.matches('input,textarea,select')) draw(); return; }
