@@ -244,7 +244,7 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Tres facciones**: Físico, Personal y Profesional. En Hoy hay una tarjeta de cada una; al tocarla se abre lo suyo.
 - **Calendario**: el mes con tus objetivos y eventos. «Añadir» vale para un día, cada semana o cada día. Toca algo tuyo para cambiarlo o quitarlo.
 - **Creatina**: la app elige la hora cada día (noche, en casa, a una hora del café) y la mueve si tienes algo.
-- **Libro**: título y páginas, lo que escribes tú. No se busca en ningún sitio.
+- **Libro**: título, autor y páginas, lo que escribes tú. No se busca en ningún sitio.
 - **Whoop**: se mira cada 15 minutos. Avisa si añade algo a la agenda y si una métrica entra o sale de su meta. VO₂ máx y masa magra se apuntan a mano.
 - **Cuerpo**: lo de hoy va encendido y lo entrenado se apaga cada día. El contorno es tu recuperación y el corazón late a tu pulso en reposo.
 

@@ -1728,7 +1728,7 @@ function programsDay(s, date, ctx, env, flex, push, notes) {
     try {
       if (p.type === 'read') {
         const r = readTarget(s, p, date); const days = p.config?.days?.length ? p.config.days : [1, 2, 3, 4, 5, 6, 7]; if (!days.includes(isoDow(date))) continue;
-        if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Añádelo en Lectura', faction: p.faction, programId: p.id, url: '#/lectura' }, 5, softOn(s, date) ? { minStart: 19 * 60 } : {}); continue; }
+        if (r.need === 'book') { flex({ id: `prog:${p.id}:${date}`, kind: 'read', title: p.config?.cadence === 'month' ? 'Elige el libro del mes' : 'Elige libro para tu reto', detail: 'Toca para añadirlo', faction: p.faction, programId: p.id, url: '#/lectura' }, 5, softOn(s, date) ? { minStart: 19 * 60 } : {}); continue; }
         if (r.done || !r.per) continue;
         const it = { id: `prog:${p.id}:${date}`, kind: 'read', title: `Leer · ${r.book.title}`, detail: r.unit === 'chapters' ? `Capítulo${r.to > r.from ? 's' : ''} ${r.from}${r.to > r.from ? '–' + r.to : ''} · quedan ${r.left} días` : `Pág. ${r.from}–${r.to} · ${r.per} páginas · hasta el ${prettyDate(r.deadline, { dow: false })}`, faction: p.faction, critical: !!p.critical, programId: p.id, readTo: r.to, readUnit: r.unit, bookId: r.book.id };
         flex(it, r.min, p.config?.when === 'night' ? { late: true } : p.config?.when === 'morning' ? { maxEnd: 13 * 60 } : {});
