@@ -240,6 +240,7 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Mapa del cuerpo y fuerza**: en Salud, Entreno, ves qué músculos llevas trabajados esta semana y cómo sube tu fuerza en cada ejercicio.
 - **Solo lo básico**: en Ajustes, Planificación, pones hasta qué día quieres solo lo mínimo (sin gimnasio, estudio, comidas ni bloqueos).
 - **Misa**: domingos y días de precepto en San Fernando. Por la tarde, o por la mañana si es un día con clase. Si tienes algo a esa hora, busca otra misa del mismo día. Se quita en Ajustes, Calendario oficial.
+- **Hoy, sencillo**: solo lo siguiente, el plan y dónde apuntar. «Ver más» enseña el resto. Duolingo se marca con un toque (su conexión ya no funciona).
 
 ## 7c. Atajos y Siri
 

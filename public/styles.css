@@ -659,3 +659,11 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 .spk { width: 60px; height: 24px; flex: none; } .spk polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .softc { padding: 14px 16px; margin-top: 12px; }
+
+.more { display: block; margin: 22px auto 8px; min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; color: var(--label2); background: none; border: 0; }
+.simple { padding-top: 8px; } .simple .w { margin-top: 14px; }
+.folds { background: var(--card); border-radius: 22px; overflow: hidden; margin-top: 16px; }
+.fold + .fold { border-top: .5px solid var(--sep); }
+.fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 18px; font-size: 17px; font-weight: 500; cursor: pointer; } .fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .chev { transition: transform .25s ease; } .fold[open] > summary .chev { transform: rotate(90deg); }
+.foldin { padding: 0 8px 14px; } .foldin .list, .foldin .card { box-shadow: none; background: var(--fill3); }

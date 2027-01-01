@@ -500,7 +500,7 @@ export function buildDay(s, date, ctx = {}) {
   }
   const mass = massOn(s, date);
   if (mass && mode === 'viaje') notes.push(`${mass.name || 'Domingo'}: día de misa, búscala donde estés.`);
-  else if (mass) { const dur = s.mass.minutes || 45; const go = Number(s.mass.go) || 0; const ok = mass.at.map(hm).find(t => !fixed.some(f => f.start < t + dur && f.end > t - go)) ?? hm(mass.at[0]); fixed.push({ id: 'misa', kind: 'fixed', start: ok, end: ok + dur, title: 'Misa', detail: `San Fernando${mass.name ? ' · ' + mass.name : ''}`, faction: null, checkable: true, url: mapsUrl({ address: 'Avenida de Alberto Alcocer 9, 28036 Madrid' }) }); }
+  else if (mass) { const go = s.mass.go ?? 15, dur = (s.mass.minutes || 45) + 15; const ok = mass.at.map(hm).find(t => !fixed.some(f => f.start < t + dur && f.end > t - go)) ?? hm(mass.at[0]); fixed.push({ id: 'misa', kind: 'fixed', start: ok - go, end: ok + dur, title: 'Misa', detail: `San Fernando, ${fmt(ok)}`, faction: null, checkable: true, url: mapsUrl({ address: 'Avenida de Alberto Alcocer 9, 28036 Madrid' }) }); }
   // domingo: planificar la semana siguiente
   if (dow === 7 && !(soft && addDays(date, 1) < s.settings.softUntil)) { let at = planningAt(s); for (const f of [...fixed].sort((x, y) => x.start - y.start)) if (at < f.end && at + 20 > f.start && f.end < 23 * 60) at = f.end + (f.id === 'misa' ? 15 : 5); fixed.push(planningBlock(s, date, at)); } // si tienes algo a esa hora, después
   for (const f of fixed) push(f);
@@ -542,7 +542,7 @@ export function buildDay(s, date, ctx = {}) {
     if (h.check || h.when === 'night' || !(h.at || h.when === 'morning')) continue; if (!habitOn(h, date)) continue;
     if (h.antesDe) { if (classes.some(c => c.start === hm(h.antesDe))) push({ id: `habit:${h.id}`, kind: 'habit', start: hm(h.at), end: hm(h.at) + (h.minutes || 5), title: h.title, detail: h.detail || '', faction: h.faction, checkable: !h.passive }); habitPre.add(h.id); continue; } // solo los días con clase a esa hora, aunque estés de camino
     const boosted = ad.habits.has(h.id); if ((light || exam) && !h.critical && !h.always && !boosted && !high(h.faction)) continue;
-    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted, checkable: !h.passive }; const hd = h.minutes || 15;
+    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted, checkable: !h.passive, url: /duolingo/i.test(h.title) ? 'https://www.duolingo.com/learn' : undefined }; const hd = h.minutes || 15;
     const ok = h.at ? (flex(hb, hd, { minStart: hm(h.at), maxEnd: hm(h.at) + hd + 20 }) || flex(hb, hd, { minStart: hm(h.at) - 30, maxEnd: hm(h.at) + hd + 90 })) : flex(hb, hd, { maxEnd: 12 * 60 });
     if (ok) habitPre.add(h.id);
   }
@@ -599,7 +599,7 @@ export function buildDay(s, date, ctx = {}) {
     if (!habitOn(h, date) || h.antesDe) continue;
     const boosted = ad.habits.has(h.id);
     if ((light || exam) && !h.critical && !h.always && !boosted && !high(h.faction)) continue;
-    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted, checkable: !h.passive }; const hd = h.minutes || 15;
+    const hb = { id: `habit:${h.id}`, kind: 'habit', title: h.title, detail: h.detail || '', faction: h.faction, critical: !!h.critical || boosted, checkable: !h.passive, url: /duolingo/i.test(h.title) ? 'https://www.duolingo.com/learn' : undefined }; const hd = h.minutes || 15;
     if (h.at) { const st = hm(h.at); flex(hb, hd, { minStart: st, maxEnd: st + hd + 20 }) || flex(hb, hd, { minStart: st - 30, maxEnd: st + hd + 90 }) || flex(hb, hd, {}); }
     else if (soft && !h.when) flex(hb, hd, { minStart: 19 * 60 }) || flex(hb, hd, {}); // sin saber nada de tu día, por la tarde
     else if (h.when === 'morning') flex(hb, hd, { maxEnd: 12 * 60 }) || flex(hb, hd, {});
@@ -988,6 +988,16 @@ function pullPeriod(raw, t, s, today) {
   if (/todos los .*(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)/i.test(r) && !/\ba las|\d[:h]\d|de \d{1,2} a \d/i.test(r) && /\d+\s*(min|h)/i.test(r)) { const tr = norm(r); days = [1, 2, 3, 4, 5, 6, 7].filter(d => tr.includes(norm(DOWS[d - 1]))); r = r.replace(new RegExp(`todos los ${WD}(?:(?:\\s*,\\s*|\\s+y\\s+)(?:los )?${WD})*`, 'i'), 'cada día'); }
   return { r, from, to, days };
 }
+// Un libro escrito de cualquier manera: «libro Sapiens 450 páginas», «El libro de enero es Sapiens, de 450 pág», «Sapiens 450 páginas»
+export function parseBook(raw) {
+  const M = MESES.join('|'); let t = String(raw).replace(/[()«»“”"]/g, ' ').replace(/\s+/g, ' ').trim(); if (/\b(cada|diari[oa]|todos los|al d[ií]a|por d[ií]a|examen|entrega|estudiar|repasar|hasta la|voy por|p[aá]gina \d)\b/i.test(t)) return null;
+  const pre = t.match(new RegExp(`^(?:mi |el |nuevo |a[ñn]ade |apunta |pon )*libro(?:\\s+(?:de |del |para )?(?:este |el )?(?:mes|${M}))?(?:\\s+(?:de|del)\\s+(?:mes|${M}))?\\s*(?:es|ser[aá]|:|-|=)?\\s*`, 'i')) || t.match(/^(?:estoy leyendo|voy a leer|quiero leer|empiezo a leer|empiezo|leyendo|leer)\s+/i);
+  const pm = t.match(/[\s,;:–-]*(?:de |con |tiene |son )*(\d{2,4})\s*(?:p[aá]gs?\b\.?|p[aá]ginas?|p\b\.?)/i) || (pre && /libro/i.test(pre[0]) ? t.match(/[\s,;]+(\d{3,4})$/) : null);
+  if (!pm && !(pre && /libro/i.test(pre[0]))) return null; if (!pm && /\b(comprar|devolver|para el|el lunes|el martes|ma[ñn]ana|biblioteca)\b/i.test(t)) return null;
+  let x = t; if (pm) x = x.slice(0, pm.index) + ' ' + x.slice(pm.index + pm[0].length); if (pre) x = x.slice(pre[0].length);
+  x = x.replace(new RegExp(`\\s+(?:en|para|de)\\s+(?:este mes|${M})\\s*$`, 'i'), '').replace(/^[\s,:;–-]+|[\s,:;–-]+$/g, '').replace(/\s+(de|con|y)$/i, '').trim(); if (x.length < 2 || /^\d{1,2}$/.test(x)) return null;
+  return { kind: 'book', title: x[0].toUpperCase() + x.slice(1), pages: pm ? Number(pm[1]) : null };
+}
 export function parseCapture(text, s, today, nowMin = logicalNow(localNow(s?.profile?.tz || 'Europe/Madrid')).min) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim(); const t = norm(raw);
   if (REM_RE.test(raw)) return parseReminder(raw, today, nowMin);
@@ -995,7 +1005,7 @@ export function parseCapture(text, s, today, nowMin = logicalNow(localNow(s?.pro
   { const P = pullPeriod(raw, t, s, today); if (P) { let x = parseCapture(P.r, s, today, nowMin); if (P.days && x.kind === 'habit') x = { ...x, days: P.days }; if (P.days && x.kind === 'recurring') x = { ...x, days: P.days }; if (x.kind === 'habit' && x.at && !x.minutes) x.minutes = 30; if (['habit', 'recurring', 'error'].includes(x.kind)) return x.kind === 'error' ? x : { ...x, from: P.from, to: P.to }; } }
   if (/^(cena|comida|almuerzo|quedada|merienda)\b/.test(t) && /\b(el \d{1,2} de|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|manana|pasado manana)\b/.test(t) && !/\ba las? \d|\d[:h.]\d{2}|\d\s*h\b/.test(t)) return { kind: 'error', msg: `¿A qué hora? Por ejemplo: «${raw} a las 21:30».` };
   if (/^(salgo|fiesta|me voy de fiesta)/.test(t)) return { kind: 'party' };
-  { const b = raw.match(/^(?:nuevo\s+)?libro(?:\s+(?:de|del mes)\s*(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)?\s*:)?\s*:?\s+(.+?)[\s,]+(\d{2,4})\s*(?:p[aá]g(?:inas?|s)?\.?|p\.?)$/i); if (b) return { kind: 'book', title: b[1].replace(/^["«“]|["»”]$/g, '').trim(), pages: Number(b[2]) }; }
+  { const b = parseBook(raw); if (b) return b; }
   let m;
   if ((m = t.match(/^agua\s*(\d+)/))) return { kind: 'water', ml: Number(m[1]) < 10 ? Number(m[1]) * 1000 : Number(m[1]) };
   // comidas: solo para apuntar lo que ya has comido («cena: pasta», «he cenado pasta», «ayer cené pizza»)
@@ -1138,7 +1148,7 @@ export function applyCapture(s, x, date) {
   if (x.kind === 'event' && (s.extraBlocks?.[x.date] || []).some(b => norm(b.title) === norm(x.title) && b.start === x.start)) return `${x.title} ya estaba apuntado.`;
   if (x.kind === 'event') { s.extraBlocks ??= {}; (s.extraBlocks[x.date] ??= []).push({ id: 'cap:' + uid(), kind: 'fixed', title: x.title, start: x.start, minutes: x.minutes, placeId: x.placeId || undefined }); return `${x.title}: ${prettyDate(x.date, { dow: true })} a las ${x.start}${x.placeName ? ` en ${x.placeName}, con su ida y vuelta` : ''}.`; }
   if (x.kind === 'recurring' && (s.recurring || []).some(r => !s.deleted?.[r.id] && norm(r.title) === norm(x.title) && r.start === x.start && String(r.days) === String(x.days))) return `${x.title} ya está en tu semana.`;
-  if (x.kind === 'book') { const L = readingOf(s).books; const o = L.find(b => !s.deleted?.[b.id] && norm(b.title) === norm(x.title)); if (o) { o.pages = x.pages; o.updatedAt = Date.now(); return `${o.title}: ${x.pages} páginas.`; } const busy = L.some(b => b.status === 'reading' && !s.deleted?.[b.id]); L.push({ id: uid(), title: x.title, author: '', pages: x.pages, cur: 0, status: busy ? 'queue' : 'reading', start: busy ? undefined : date, cover: '', updatedAt: Date.now() }); return busy ? `${x.title}, para cuando acabes el actual.` : `${x.title}, ${x.pages} páginas. Te las reparto por días.`; }
+  if (x.kind === 'book') { const L = readingOf(s).books; const o = L.find(b => !s.deleted?.[b.id] && norm(b.title) === norm(x.title)); if (o) { o.pages = x.pages || o.pages; o.updatedAt = Date.now(); return `${o.title}: ${o.pages || 'sin'} páginas.`; } const busy = L.some(b => b.status === 'reading' && !s.deleted?.[b.id]); L.push({ id: uid(), title: x.title, author: '', pages: x.pages, cur: 0, status: busy ? 'queue' : 'reading', start: busy ? undefined : date, cover: '', updatedAt: Date.now() }); return busy ? `${x.title}, para cuando acabes el actual.` : `${x.title}${x.pages ? `, ${x.pages} páginas` : ''}. Ya está en tu plan.`; }
   if (x.kind === 'supp') { s.supps ??= []; if (s.supps.some(p => !s.deleted?.[p.id] && norm(p.name) === norm(x.name))) return `${x.name} ya está en tus suplementos.`; s.supps.push({ id: uid(), name: x.name, dose: x.dose, when: x.when, at: x.at || undefined }); const W2 = { wake: 'al levantarte', breakfast: 'con el desayuno', lunch: 'con la comida', dinner: 'con la cena', bed: 'antes de dormir', postgym: 'después del gym', pregym: 'antes del gym', at: 'a las ' + x.at }; return `${x.name}${x.dose ? ' ' + x.dose : ''}: te aviso ${W2[x.when]}. Lo cambias en Salud → Cuerpo.`; }
   if (x.kind === 'habit') { s.habits ??= []; if (s.habits.some(h => !s.deleted?.[h.id] && !(h.to && h.to < date) && norm(h.title) === norm(x.title))) return `${x.title} ya es un hábito.`; s.habits.push({ id: uid(), title: x.title, minutes: x.minutes, when: x.when === 'night' ? 'night' : x.when || undefined, at: x.at || undefined, days: x.days?.length < 7 ? x.days : undefined, from: x.from || undefined, to: x.to || undefined, faction: null, critical: false }); if (s.modules?.habits) s.modules.habits.on = true; return `Nuevo hábito: ${x.title}, ${x.minutes} min${x.at ? ' a las ' + x.at : x.when === 'morning' ? ' por la mañana' : x.when === 'evening' ? ' por la tarde' : x.when === 'night' ? ' antes de dormir' : x.days?.length < 7 ? ' los ' + x.days.map(d => DOWS[d - 1]).join(', ') : ' cada día'}${x.to ? `, hasta el ${prettyDate(x.to, { dow: false })}` : ''}.`; }
   if (x.kind === 'recurring') { s.recurring ??= []; s.recurring.push({ id: uid(), title: x.title, days: x.days, start: x.start, end: x.end, from: x.from || undefined, to: x.to || undefined, placeId: x.placeId || undefined, faction: null, critical: false }); if (x.to) return `${x.title}: ${x.days.length === 7 ? 'cada día' : x.days.map(d => DOWS[d - 1]).join(', ')} a las ${x.start}, del ${prettyDate(x.from, { dow: false })} al ${prettyDate(x.to, { dow: false })}.`; return `${x.title}: cada ${x.days.length === 7 ? 'día' : x.days.map(d => DOWS[d - 1].toLowerCase()).join(', ')} de ${x.start} a ${x.end}.`; }
