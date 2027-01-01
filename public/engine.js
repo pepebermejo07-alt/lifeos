@@ -818,9 +818,10 @@ export function notificationsFor(s, plan, ctx = {}) {
   if (plan.paused) return fx;
   const fa = s.focus?.active;
   if (fa?.minutes && !fa.pausedAt) { const endMin = fa.startMin + fa.minutes + Math.round((fa.pausedMs || 0) / 60000); if (fa.date === plan.date) fx.push({ key: `focus:${fa.start}`, at: endMin, title: 'Enfoque completado', body: `${fa.minutes} min${fa.subject ? ' de ' + fa.subject : ''}. Para el temporizador y descansa ${fa.minutes >= 50 ? 10 : 5} min.`, url: '#/focus' }); }
-  return [...fx, ...healthNotes(s, plan, ctx), ...notificationsForPlan(s, plan, ctx)];
+  return [...fx, ...healthNotes(s, plan, ctx), ...notificationsForPlan(s, plan, ctx).filter(n => plan.bed == null || plan.party || n.at <= plan.bed + 5)]; // dormido, silencio
 }
 function notificationsForPlan(s, plan, ctx = {}) {
+  plan = { ...plan, blocks: (plan.blocks || []).map(b => b.kind === 'gym' ? { ...b, detail: '' } : b) }; // los ejercicios los sabe la app, no hace falta enseñarlos
   const d = plan.date;
   if (plan.unplanned) {
     const at = isoDow(d) === 7 ? planningAt(s) : hm('10:00');
