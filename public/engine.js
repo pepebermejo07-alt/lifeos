@@ -716,6 +716,9 @@ export function lockStatus(s, now, ctx = {}) {
     const M = L.mine || {}; const wr = new Set((s.programs || []).filter(p => p.type === 'write').map(p => p.id)); // y, si lo pides, leer, estudiar y el artículo
     for (const b of plan?.blocks || []) { if (!((M.read && b.kind === 'read' && b.bookId) || (M.study && b.kind === 'study' && b.id.startsWith('study:')) || (M.write && wr.has(b.programId)))) continue;
       if (isDoneLike(b.status) || !b.checkable || Math.max(b.end, hm(L.mineAt || '21:00')) > min || excused(s, `block:${date}:${b.id}`, nowISO)) continue; reasons.push({ key: `block:${date}:${b.id}`, title: `${b.title} sin hacer`, blockId: b.id, excusable: true }); }
+    // lo que enciendes tú a propósito bloquea siempre: el enfoque en marcha y el modo dormir
+    const nw = nightWindow(s, now, ctx); if (nw && ctx.app && !excused(s, `night:${nw.date}`, nowISO)) reasons.push({ key: `night:${nw.date}`, title: `Modo dormir hasta las ${fmt(nw.until % 1440)}`, excusable: true, temp: true, night: true });
+    const fa = s.focus?.active; if (fa && ctx.app && L.focusTimerLock !== false && !excused(s, `focusrun:${fa.start}`, nowISO)) reasons.push({ key: `focusrun:${fa.start}`, title: `Estás en enfoque${fa.subject ? ': ' + fa.subject : ''} (${Math.round(focusElapsed(fa, ctx.nowMs))} min)`, excusable: true, temp: true, focus: true });
     return { locked: reasons.length > 0, reasons };
   }
   // semana sin planificar
