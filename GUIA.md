@@ -243,6 +243,7 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 
 - **Tres facciones**: Físico, Personal y Profesional. En Hoy hay una tarjeta de cada una; al tocarla se abre lo suyo.
 - **Añadir**: un botón y una ficha (evento, examen, aviso o libro). Ya no hay que escribir frases.
+- **Hábitos**: salen en el plan el día que tocan, sin lista aparte. Se cambian en Ajustes → Hábitos.
 - **Gimnasio**: solo tus rutinas y su día. Los ejercicios se ven al editar una rutina o al apuntar pesos.
 - **Calendario**: el mes con tus objetivos y eventos. «Añadir» vale para un día, cada semana o cada día. Toca algo tuyo para cambiarlo o quitarlo.
 - **Creatina**: la app elige la hora cada día (noche, en casa, a una hora del café) y la mueve si tienes algo.

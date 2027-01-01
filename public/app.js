@@ -1010,7 +1010,8 @@ function viewEvolucion() {
     if (!Object.values(HX).some(d => d[k])) continue; if (k === 'pages' || k === 'studyMin' || k === 'mood') { /* datos propios */ } const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: HX[d]?.[k] != null ? conv(HX[d][k]) : null }); }
     h += `<div class="section">${label} <small>14 días · ${E.SOURCES[E.srcOf(k)]}</small></div><div class="card">${barChart(pts, { unit, labels: true, aria: label + ' por día' })}</div>`;
   }
-  if (E.mod(S, 'habits') && (S.habits || []).length) h += `<div class="section">Hábitos <small>30 días</small></div><div class="list">${S.habits.map(x => { const id = (x.check ? 'check:' : 'habit:') + x.id; let c = 0; for (let i = 1; i <= 30; i++) if (S.log?.[E.addDays(n.date, -i)]?.blocks?.[id]?.status === 'done') c++; return `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow">${esc(x.title)}</div><span class="val num"><b style="color:var(--label)">${c}</b>/30 · racha ${E.streakOf(S, id, n.date)}</span></div>`; }).join('')}</div>`;
+  const HB = (S.habits || []).filter(x => !x.passive && !x.action && !S.deleted?.[x.id]);
+  if (E.mod(S, 'habits') && HB.length) h += `<div class="section">Hábitos <small>30 días</small></div><div class="list">${HB.map(x => { const id = (x.check ? 'check:' : 'habit:') + x.id; let c = 0; for (let i = 1; i <= 30; i++) if (S.log?.[E.addDays(n.date, -i)]?.blocks?.[id]?.status === 'done') c++; return `<div class="li"><span class="dot" style="--c:${fc(x.faction)}"></span><div class="grow">${esc(x.title)}</div><span class="val num"><b style="color:var(--label)">${c}</b>/30 · racha ${E.streakOf(S, id, n.date)}</span></div>`; }).join('')}</div>`;
   return h;
 }
 
@@ -1764,7 +1765,7 @@ const WIDGETS = {
     const dash = cb.map(b => { const st = E.isDoneLike(b.status) ? (b.status === 'excused' ? 'ex' : 'on') : b.end <= n.min ? 'miss' : b.start <= n.min ? 'cur' : ''; return `<i class="${st}" style="--c:${fc(b.faction)}" title="${esc(b.title)}"></i>`; }).join('');
     const head = pr.pct >= 100 ? 'Día completo' : pr.pct >= 50 ? 'Más de la mitad' : pr.done ? 'En marcha' : n.min < (p.wake ?? 0) + 60 ? 'Empieza el día' : 'A por ello';
     const w = SERVER.whoop; const rec = p.recovery || (w?.recovery?.date === n.date ? w.recovery : null); const sl = p.sleep || (w?.sleep?.date === n.date ? w.sleep : null);
-    const fw = E.focusWeek(S, n.date); const hab = (S.habits || []).length ? (() => { const ids = S.habits.map(h => (h.check ? 'check:' : 'habit:') + h.id).filter(id => id.startsWith('check:') || p.blocks.some(b => b.id === id)); if (!ids.length) return null; const dn = ids.filter(id => S.log?.[n.date]?.blocks?.[id]?.status === 'done').length; return { pct: dn / ids.length * 100, txt: `${dn}/${ids.length}` }; })() : null;
+    const fw = E.focusWeek(S, n.date); const hab = (S.habits || []).length ? (() => { const ids = S.habits.filter(h => !h.passive && !h.action).map(h => (h.check ? 'check:' : 'habit:') + h.id).filter(id => id.startsWith('check:') || p.blocks.some(b => b.id === id)); if (!ids.length) return null; const dn = ids.filter(id => S.log?.[n.date]?.blocks?.[id]?.status === 'done').length; return { pct: dn / ids.length * 100, txt: `${dn}/${ids.length}` }; })() : null;
     const R = [{ k: 'Plan', pct: pr.pct, v: pr.pct + '%', c: 'var(--accent)' }];
     if (rec) R.push({ k: 'Recuperación', pct: rec.score, v: rec.score + '%', c: rec.score >= 67 ? 'var(--green)' : rec.score >= 34 ? 'var(--yellow)' : 'var(--red)' });
     else if (hab) R.push({ k: 'Hábitos', pct: hab.pct, v: hab.txt, c: 'var(--green)' });
@@ -1805,11 +1806,6 @@ const WIDGETS = {
     for (let d = mon; d <= n.date; d = E.addDays(d, 1)) for (const [id, v] of Object.entries(S.log?.[d]?.blocks || {})) if (v.status === 'done' && (id === 'gym' || id === 'run' || id.startsWith('gym:') || id.startsWith('run:') || id.startsWith('comp:'))) done++;
     const planned = Object.values(S.training.days || {}).filter(Boolean).length || 1;
     return W_('s', wHead(I.dumbbell, 'Entreno', `${done}/${planned} semana`) + `<div class="row" style="margin-top:6px"><div class="ringstack" style="width:58px;height:58px"><svg width="58" height="58">${ring(done / planned * 100, fc(E.mod(S, 'training').faction), 58, 7)}</svg></div><div class="grow"><div style="font-weight:600" class="ellipsis">${b ? esc(b.title) : 'Descanso'}</div><div class="tiny">${b ? (E.isDoneLike(b.status) ? 'Hecho' : E.fmt(b.start)) : 'Hoy no toca'}</div></div></div>${b?.kind === 'gym' ? `<button class="btn sm tint" style="margin-top:10px" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}`);
-  } },
-  habits: { name: 'Hábitos', size: 'm', need: () => E.mod(S, 'habits') && (S.habits || []).length, render(p, n) {
-    const rows = (S.habits || []).map(h => { const id = (h.check ? 'check:' : 'habit:') + h.id; const on = S.log?.[n.date]?.blocks?.[id]?.status === 'done'; const st = E.streakOf(S, id, n.date);
-      return `<div class="wl"><button class="check ${on ? 'on' : ''}" style="--c:${fc(h.faction)}" data-a="hab" data-id="${id}">${on ? I.check.replace('currentColor', '#fff') : ''}</button><div class="grow ellipsis">${esc(h.title)}</div><span class="tiny num">${st ? st + ' d' : ''}</span></div>`; }).join('');
-    return W_('m', wHead(I.list, 'Hábitos') + rows);
   } },
   week: { name: 'Semana', size: 'm', render(p, n) {
     const mon = E.mondayOf(n.date); const comp = E.weekCompliance(S, n.date, ctx());
@@ -1859,7 +1855,7 @@ const WIDGETS = {
     return W_('s', wHead(I.year, 'Objetivos') + S.goals.slice(0, 3).map(g => { const gp = E.goalProgress(S, g, n.date); return `<div style="margin-top:8px"><div class="row tiny"><span class="ellipsis grow" style="color:var(--label)">${esc(g.title)}</span><span style="${gp.state === 'behind' ? 'color:var(--orange);font-weight:700' : ''}">${gp.composite ? `${gp.current}/${gp.target}` : gp.whoop ? (gp.current ?? '–') + ' ' + esc(g.unit || '') : gp.pct + '%'}</span></div><div class="bar" style="height:4px;margin-top:4px;--c:${fc(g.faction)}"><i style="width:${gp.pct}%"></i></div></div>`; }).join(''), '', 'data-go="ano"');
   } },
 };
-const DEFAULT_WIDGETS = ['capture', 'hero', 'now', 'strip', 'top3', 'plan', 'energy', 'focus', 'read', 'mood', 'water', 'nutrition', 'sleep', 'move', 'habits', 'money', 'screen', 'week', 'streak', 'exam', 'goal'];
+const DEFAULT_WIDGETS = ['capture', 'hero', 'now', 'strip', 'top3', 'plan', 'energy', 'focus', 'read', 'mood', 'water', 'nutrition', 'sleep', 'move', 'money', 'screen', 'week', 'streak', 'exam', 'goal'];
 function ensureWidgets() {
   const t = S.appearance.today || [];
   if (!t.some(c => c.id === 'hero')) { S.appearance.today = DEFAULT_WIDGETS.map(id => ({ id, on: true })); return; }
