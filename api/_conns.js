@@ -41,17 +41,6 @@ function putDays(H, days, keys) { for (const [d, v] of Object.entries(days)) { H
 // ───────── adaptadores ─────────
 // fields: lo que pide el formulario (secret: se guarda en Storage). every: minutos entre sincronizaciones.
 export const PROVIDERS = {
-  duolingo: {
-    name: 'Duolingo', every: 30, fields: [{ k: 'username', label: 'Tu nombre de usuario', secret: false }],
-    async sync(c, st, H) {
-      const { data } = await j(`https://www.duolingo.com/2017-06-30/users?username=${encodeURIComponent(c.username)}&fields=streak,totalXp,streakData,learningLanguage,courses`);
-      const u = data?.users?.[0]; if (!u) throw new Error('No encuentro ese usuario (¿perfil privado?)');
-      const t = today(st); const prev = Object.keys(H).filter(d => d < t && H[d].duoTotal != null).sort().at(-1);
-      const base = prev ? H[prev].duoTotal : u.totalXp; H[t] = { ...(H[t] || {}), duoTotal: u.totalXp, duoXp: Math.max(0, u.totalXp - base), duoStreak: u.streak };
-      const ext = u.streakData?.currentStreak?.endDate === t || (H[t].duoXp > 0);
-      return { streak: u.streak, totalXp: u.totalXp, today: ext, xpToday: H[t].duoXp, lang: u.learningLanguage };
-    },
-  },
   strava: {
     name: 'Strava', every: 60, oauth: true, env: ['STRAVA_CLIENT_ID', 'STRAVA_CLIENT_SECRET'],
     authUrl: (req, u) => `https://www.strava.com/oauth/authorize?${new URLSearchParams({ client_id: process.env.STRAVA_CLIENT_ID, redirect_uri: `${origin(req)}/api/connect/strava/callback`, response_type: 'code', approval_prompt: 'auto', scope: 'activity:read_all', state: u })}`,

@@ -72,6 +72,7 @@ function migrate() {
   if (S?.version === 2 && S.setupDone && !S.m_auto) { S.m_auto = true; S.settings.autoWeek = true; save(false); } // el plan sale solo cada semana
   if (S?.version === 2 && S.setupDone && !S.m_book) { S.m_book = true; for (const h of S.habits || []) if (h.link?.metric === 'duoXp') { delete h.link; h.updatedAt = Date.now(); } // libros que se guardaron como tarea
     for (const t of (S.tasks || []).filter(t => !t.done && !S.deleted?.[t.id] && t.type === 'tarea')) { const b = E.parseBook(t.title); if (!b) continue; E.applyCapture(S, b, now().date); tomb(t.id); S.tasks = S.tasks.filter(x => x.id !== t.id); if (!b.pages) bookPages(b.title); } save(false); }
+  triMigrate();
   // Solo la primerísima versión (sin número) se rehace, y antes se guarda una copia. Versiones nuevas nunca borran nada.
   if (S && !S.version) {
     try { localStorage.setItem(LS + ':backup-v1', JSON.stringify(S)); } catch { }
@@ -79,6 +80,30 @@ function migrate() {
     S = E.blankState({ name, tz: S.profile?.tz || 'Europe/Madrid', start: '2027-01-03' });
     save(false);
   }
+}
+
+// Tres facciones y nada de Duolingo (1 de enero de 2027). Los ids son fijos para que todos los dispositivos lleguen a lo mismo
+const TRI = [{ id: 'fisico', name: 'Físico', color: '#FF6B6B', prio: 'high' }, { id: 'personal', name: 'Personal', color: '#F5A524' }, { id: 'profesional', name: 'Profesional', color: '#5AA9FF', prio: 'high' }];
+const isTri = () => S.factions?.some(f => f.id === 'fisico');
+function triMigrate(force) {
+  if (!S?.setupDone || S.version !== 2 || (S.m_tri && !force)) return; const t = Date.now(); S.m_tri = true;
+  const duo = (x) => /duolingo/i.test(x.title || ''); const gone = new Set((S.habits || []).filter(duo).map(h => h.id));
+  for (const g of S.goals || []) if (duo(g) || gone.has(String(g.auto?.prefix || g.auto?.id || '').replace(/^habit:/, '')) || /^duo/.test(g.auto?.metric || '')) tomb(g.id);
+  for (const id of gone) tomb(id); S.habits = (S.habits || []).filter(h => !gone.has(h.id)); S.goals = (S.goals || []).filter(g => !S.deleted?.[g.id]);
+  for (const k of ['duoXp', 'duoStreak']) if (S.metrics?.[k]) delete S.metrics[k];
+  const old = Object.fromEntries((S.factions || []).map(f => [f.id, E.norm(f.name)]));
+  const FIS = /gym|gimnas|entren|corr(er|o)|carrera|run|creatin|dorm|sue[nñ]o|salud|deporte|p[aá]del|nataci|yoga|estir|pasos|peso|fuerza/i, PRO = /estudi|examen|clase|media|nota|apuntes|icade|univers|trabajo|pr[aá]cticas|carrera profes|ingl[eé]s|cv|linkedin/i;
+  const to = (x, ttl) => { const f = old[x.faction] || ''; if (TRI.some(z => z.id === x.faction)) return x.faction; if (/salud|deport|fisic|gym|cuerpo/.test(f)) return 'fisico'; if (/estudi|univers|carrera|trabaj|profes/.test(f)) return 'profesional'; const s = ttl ?? x.title ?? x.name ?? ''; return /caf[eé]|misa|volunt/i.test(s) ? 'personal' : FIS.test(s) ? 'fisico' : PRO.test(s) ? 'profesional' : 'personal'; };
+  for (const k of ['habits', 'goals', 'recurring', 'projects']) for (const x of S[k] || []) { x.faction = to(x); x.updatedAt = t; }
+  for (const q of S.programs || []) { q.faction = q.type === 'run' ? 'fisico' : ['study', 'exam'].includes(q.type) ? 'profesional' : 'personal'; q.updatedAt = t; }
+  for (const g of S.goals || []) { if (g.auto?.type === 'composite') { g.faction = 'fisico'; const C = g.auto.components || []; if (C.length >= 5) for (const c of E.HEALTHSPAN_TEMPLATE.components) if (!C.some(x => x.metric === c.metric)) C.push({ ...c }); } else if (/booksDone|pages/.test(g.auto?.metric || '') || g.auto?.type === 'cushion') g.faction = 'personal'; else if (['gym', 'run'].includes(g.auto?.prefix) || g.auto?.type === 'runLong') g.faction = 'fisico'; }
+  const MF = { wake: 'fisico', training: 'fisico', nutrition: 'fisico', study: 'profesional', aptitude: 'profesional', projects: 'profesional', habits: 'personal', finance: 'personal', close: null }; for (const [k, f] of Object.entries(MF)) if (S.modules?.[k]) S.modules[k].faction = f;
+  for (const L of Object.values(S.extraBlocks || {})) for (const b of L || []) b.faction = to(b); for (const w of Object.values(S.weeks || {})) for (const d of Object.values(w.days || {})) for (const f of d.fixed || []) f.faction = to(f);
+  for (const f of S.factions || []) if (!TRI.some(z => z.id === f.id)) tomb(f.id);
+  S.factions = TRI.map(f => ({ ...f, updatedAt: t })); for (const x of S.supps || []) if (/creatina/i.test(x.name) && x.when !== 'at') { x.when = 'auto'; x.updatedAt = t; }
+  S.creatineWhen = 'auto'; if (!S.creatineOff && !B.hasSupp(S, B.SUPPS[0]) && B.suppGate(S, now().date).ok) addCreatine(true);
+  for (const b of S.reading?.books || []) if (b.cover || b.author) { delete b.cover; delete b.author; b.updatedAt = t; }
+  save(false);
 }
 
 // ───────── tiempo ─────────
@@ -143,7 +168,7 @@ const KI = {
 };
 const KIND_ICO = { after: 'dot', fast: 'bowl', wake: 'sun', sleep: 'moon', meal: 'fork', gym: 'lift', workout: 'lift', run: 'run', core: 'core', study: 'book', class: 'cap', exam: 'pen', commute: 'car', habit: 'dot', project: 'puzzle', aptitud: 'spark', plan: 'cal', close: 'closeday', water: 'drop', reminder: 'bell', remind: 'bell', task: 'check', party: 'glass', goal: 'target', cal: 'cal', fixed: 'pin', read: 'book', free: 'cup', meet: 'hands', write: 'pen' };
 const icoK = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KI[k] || KI.dot}</svg>`;
-const emo = (b) => icoK(/volunt/i.test(b.title) ? 'hands' : /lectur|leer|libro/i.test(b.title) ? 'book' : /duolingo|idioma|ingl[eé]s/i.test(b.title) ? 'globe' : /invers|ahorro|aportaci/i.test(b.title) ? 'chart' : /entrevista|reuni[oó]n|llamada/i.test(b.title) ? 'hands' : /correr|carrera/i.test(b.title) ? 'run' : /escrib|art[ií]culo/i.test(b.title) ? 'pen' : KIND_ICO[b.kind] || 'dot');
+const emo = (b) => icoK(/volunt/i.test(b.title) ? 'hands' : /lectur|leer|libro/i.test(b.title) ? 'book' : /idioma|franc[eé]s|ingl[eé]s/i.test(b.title) ? 'globe' : /invers|ahorro|aportaci/i.test(b.title) ? 'chart' : /entrevista|reuni[oó]n|llamada/i.test(b.title) ? 'hands' : /correr|carrera/i.test(b.title) ? 'run' : /escrib|art[ií]culo/i.test(b.title) ? 'pen' : KIND_ICO[b.kind] || 'dot');
 const fn = (id) => id ? E.fName(S, id) : '';
 const ED = () => S?.edition || 2027;
 const ic = (p, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -225,11 +250,11 @@ function addExcuse(key, text, temp) {
 
 // ───────── cromo común ─────────
 function tabbar(r) {
-  const tabs = [['hoy', 'Hoy', I.today], ['semana', 'Semana', I.week], ['ano', String(ED()), I.year]];
+  const tabs = [['hoy', 'Hoy', I.today], ['semana', 'Calendario', I.cal], ['ano', String(ED()), I.year]];
   if (E.mod(S, 'training') || E.mod(S, 'nutrition') || SERVER.whoop) tabs.push(['salud', 'Salud', I.heart]);
   tabs.push(['ajustes', 'Ajustes', I.gear]);
-  return `<nav class="tabbar">${tabs.map(([k, l, i]) => `<button class="tab ${r === k ? 'on' : ''}" data-go="${k}">${i}<span>${l}</span></button>`).join('')}</nav>
-    ${r === 'semana' && E.isActive(S, now().date) ? `<button class="fab" data-a="capture" aria-label="Apuntar">${I.plus}</button>` : ''}`;
+  return `<nav class="tabbar">${tabs.map(([k, l, i]) => `<button class="tab ${r === k || (k === 'hoy' && r.startsWith('f/')) ? 'on' : ''}" data-go="${k}">${i}<span>${l}</span></button>`).join('')}</nav>
+    ${r === 'semana' && semTab !== 'mes' && E.isActive(S, now().date) ? `<button class="fab" data-a="ev-new" aria-label="Añadir al calendario">${I.plus}</button>` : ''}`;
 }
 function header(eyebrow, title) {
   const ini = (S.profile.name || '·').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -278,7 +303,7 @@ function viewHoy() {
   if (isToday && !simple) h += startCard(n);
   if (isToday && !simple) bpush(overdueBanner(p, n));
   if (BN.length) h += `<div class="bstack">${BN[0]}${BN.length > 1 ? `<details class="bmore"><summary>${BN.length - 1} aviso${BN.length > 2 ? 's' : ''} más</summary>${BN.slice(1).join('')}</details>` : ''}</div>`;
-  if (simple) { const r = (k) => { try { return WIDGETS[k].render(p, n, d, isToday); } catch (e) { console.error(k, e); return ''; } }; h += `<div class="simple">${isToday ? r('capture') : ''}${r('plan')}</div>`; } else h += bento(p, n, d, isToday);
+  if (simple) { const r = (k) => { try { return WIDGETS[k].render(p, n, d, isToday); } catch (e) { console.error(k, e); return ''; } }; h += `<div class="simple">${isToday ? r('capture') + (isTri() ? board(p, n) : '') : ''}${r('plan')}</div>`; } else h += bento(p, n, d, isToday);
   if (isToday) h += `<button class="more" data-a="ui-full">${simple ? 'Ver más' : 'Ver menos'}</button>`;
   return scenic ? h.replace('<!--sheet-->', '<div class="ground">') + '</div>' : h;
 }
@@ -326,15 +351,15 @@ function healthNext(comps, p, n) {
 }
 const healthCell = (c) => { const v = c.week != null ? c.week : c.value; const pct = v == null ? 0 : Math.max(3, Math.min(100, (c.down ? c.target / v : v / (c.target || 1)) * 100)); const u = E.METRICS[c.metric]?.unit || '';
     return `<button class="hm ${c.state}" data-a="hmetric" data-v="${c.metric}"><span class="hmn">${HSHORT[c.metric] || esc(c.name)}</span><b class="num">${nf(v)}</b><i class="hmb"><i style="width:${pct}%"></i></i><small>${c.down ? 'máx. ' : c.week != null ? 'de ' : 'meta '}${nf(c.target)}${/^min/.test(u) ? ' min' : u === 'h' ? ' h' : u === '%' ? ' %' : ''}</small></button>`; };
-function healthBlock(p, n) {
+function healthBlock(p, n, full) {
   const W = SERVER.whoop; const { g, comps } = healthComps(n); if (!W && !g) return ''; const T = W?.history?.[n.date] || {}; const rec = W?.recovery?.date === n.date ? W.recovery : null, sl = W?.sleep?.date === n.date ? W.sleep : null;
   const day = [rec && ['Recuperación', nf(rec.score) + ' %'], rec && ['VFC', nf(rec.hrv) + ' ms'], rec && ['Pulso', nf(rec.rhr)], !rec && sl && ['Sueño', nf(sl.hours) + ' h'], T.strain != null && ['Esfuerzo', nf(T.strain)]].filter(Boolean);
   const known = comps.filter(c => c.state !== 'nodata').length, ok = comps.filter(c => c.state === 'ok').length; const nx = healthNext(comps, p, n);
   // en Hoy, solo lo que llega solo de Whoop; las que se apuntan a mano y los pasos se ven dentro del objetivo
-  const few = comps.filter(c => !c.manual && c.metric !== 'steps').slice(0, 6);
-  return `<section class="hgoal"><div class="row hgh"><div class="grow"><b>${esc(g ? g.title.replace(/^.*·\s*/, '').replace(/^WHOOP /i, '') : 'Healthspan')}</b><span class="sub">${known ? `${ok} de ${comps.length} van bien` : 'Esperando los primeros datos'}</span></div>${g ? `<button class="btn sm" data-a="hs-all">Ver las ${comps.length}</button>` : ''}</div>
+  const few = full ? comps : comps.filter(c => !c.manual && c.metric !== 'steps').slice(0, 6);
+  return `<section class="hgoal"><div class="row hgh"><div class="grow"><b>${esc(g ? g.title.replace(/^.*·\s*/, '').replace(/^WHOOP /i, '') : 'Healthspan')}</b><span class="sub">${known ? `${ok} de ${comps.length} van bien` : 'Esperando los primeros datos'}</span></div>${g ? full ? `<button class="btn sm" data-a="goal-edit" data-id="${g.id}">Metas</button>` : `<button class="btn sm" data-a="hs-all">Ver las ${comps.length}</button>` : ''}</div>
     ${nx ? `<p class="hnx">${esc(nx)}</p>` : ''}<div class="hgrid">${few.map(healthCell).join('')}</div>
-    ${day.length ? `<div class="hday">${day.map(([k, v]) => `<span>${k} <b class="num">${v}</b></span>`).join('')}</div>` : ''}
+    ${day.length && !full ? `<div class="hday">${day.map(([k, v]) => `<span>${k} <b class="num">${v}</b></span>`).join('')}</div>` : ''}
     ${g ? '' : `<button class="btn tint block" data-a="hs-goal" style="margin-top:12px">Hacerlo mi gran objetivo</button>`}
     ${!W ? `<button class="btn sm" data-go="ajustes" style="margin-top:12px">Conectar Whoop</button>` : W.updatedAt ? `<div class="sub" style="font-size:13px;margin-top:10px">Whoop, actualizado ${(() => { const m = Math.round((Date.now() - W.updatedAt) / 60000); return m < 2 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; })()}</div>` : ''}</section>`;
 }
@@ -441,16 +466,63 @@ function itemRow(b, d, nowMin, opts = {}) {
     <div class="node"><span>${emo(b)}</span></div>
     <div class="grow body"><div class="name">${esc(b.title)}${b.highlight ? `<span class="tag hl">${icoK('spark')} Lo importante</span>` : ''}${b.critical && !done && !b.highlight && S.ui?.full ? '<span class="tag">Crítico</span>' : ''}${b.moved && !done ? '<span class="tag b">Movido</span>' : ''}${st === 'excused' ? '<span class="tag y">Justificado</span>' : ''}${src ? `<span class="tag g">${E.SOURCES[src] || 'Auto'}</span>` : ''}</div>${b.detail && !open && (S.ui?.full || ['read', 'exam', 'supp'].includes(b.kind) || b.id === 'misa') ? `<div class="det ellipsis">${esc(b.detail)}</div>` : ''}${isNow ? `<div class="det num" style="color:var(--c)">quedan ${b.end - nowMin} min</div>` : ''}</div>${right}
     ${open ? `<div class="expand">${S.ui?.full ? `<div class="why">${svgS(I.spark, 13)} ${esc(explainBlock(b, d))}</div>` : ''}${items.length > 2 ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(b.detail || '')}
-      <div class="btns" style="margin-top:8px">${focusable(b) && !done ? `<button class="btn sm primary" data-a="focus-block" data-id="${b.id}" data-d="${d}">Empezar enfoque</button>` : ''}${b.url && /maps\.apple\.com/.test(b.url) ? `<a class="btn sm tint" href="${esc(b.url)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}${b.url && /duolingo/.test(b.url) && !done ? `<a class="btn sm tint" href="${esc(b.url)}" target="_blank" rel="noopener">Abrir Duolingo</a>` : ''}${b.id === 'wake' ? `<button class="btn sm" data-a="wake-routine">Mi rutina</button>` : ''}${b.kind === 'class' && !b.id.startsWith('class:x:') ? (b.changed ? `<button class="btn sm" data-a="cls-undo" data-id="${esc(b.id)}" data-d="${d}">Como siempre</button>` : `<button class="btn sm" data-a="cls-move" data-id="${esc(b.id)}" data-d="${d}">Cambia de hora</button><button class="btn sm" data-a="cls-off" data-id="${esc(b.id)}" data-d="${d}">Hoy no hay</button>`) : ''}${b.checkable && !done && !['plan', 'close', 'remind'].includes(b.kind) ? `<button class="btn sm ${b.highlight ? 'tint' : ''}" data-a="hl" data-id="${esc(b.id)}" data-d="${d}">${b.highlight ? 'Lo importante de hoy' : 'Hacerlo lo importante'}</button>` : ''}${b.checkable && !done && !['plan', 'close', 'wake', 'class', 'exam', 'remind'].includes(b.kind) ? `<button class="btn sm" data-a="mv-later" data-id="${esc(b.id)}" data-d="${d}">Más tarde</button><button class="btn sm" data-a="mv-at" data-id="${esc(b.id)}" data-d="${d}">A otra hora</button>${b.moved ? `<button class="btn sm" data-a="mv-undo" data-id="${esc(b.id)}" data-d="${d}">Donde estaba</button>` : ''}${b.taskId ? `<button class="btn sm" data-a="mv-tomorrow" data-id="${esc(b.taskId)}" data-d="${d}">Mañana</button>` : ''}` : ''}${b.kind === 'remind' ? `${done ? '' : `<button class="btn sm" data-a="rem-snooze" data-id="${b.id}" data-d="${d}" data-v="60">En 1 hora</button>`}<button class="btn sm" data-a="rem-edit" data-id="${b.id.slice(4)}">Editar</button>` : ''}${B.swappable(b) && !done ? `<button class="btn sm" data-a="swap" data-id="${esc(b.id)}" data-d="${d}">${b.kind === 'gym' ? 'No puedo ir' : 'Cambiar por…'}</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm" data-a="hunger">Tengo hambre</button>` : ''}${b.checkable && !done && b.kind !== 'plan' && b.kind !== 'remind' ? `<button class="btn sm" data-a="excuse-block" data-id="${b.id}" data-d="${d}">Justificar</button>` : ''}${b.kind === 'gym' && E.mod(S, 'training') ? `<button class="btn sm tint" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}${b.kind === 'fast' && !done ? `<button class="btn sm" data-a="fast-skip" data-id="${b.id}" data-d="${d}">Me lo he saltado</button>` : ''}${b.kind === 'study' && !b.programId ? `<button class="btn sm" data-a="srs-from" data-v="${esc(b.title.replace(/^Estudio · /, ''))}">Añadir a repaso</button>` : ''}${b.programId ? `<button class="btn sm" data-a="prog-edit" data-id="${b.programId}">Programa</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm tint" data-a="meal-add" data-m="${esc(b.title)}">Registrar comida</button>` : ''}${b.url ? `<a class="btn sm" href="${esc(b.url)}">Abrir</a>` : ''}${b.projectId ? `<button class="btn sm" data-a="proj-log" data-id="${b.projectId}">Registrar avance</button>` : ''}</div></div>` : ''}</div>`;
+      <div class="btns" style="margin-top:8px">${focusable(b) && !done ? `<button class="btn sm primary" data-a="focus-block" data-id="${b.id}" data-d="${d}">Empezar enfoque</button>` : ''}${b.url && /maps\.apple\.com/.test(b.url) ? `<a class="btn sm tint" href="${esc(b.url)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}${b.id === 'wake' ? `<button class="btn sm" data-a="wake-routine">Mi rutina</button>` : ''}${b.kind === 'class' && !b.id.startsWith('class:x:') ? (b.changed ? `<button class="btn sm" data-a="cls-undo" data-id="${esc(b.id)}" data-d="${d}">Como siempre</button>` : `<button class="btn sm" data-a="cls-move" data-id="${esc(b.id)}" data-d="${d}">Cambia de hora</button><button class="btn sm" data-a="cls-off" data-id="${esc(b.id)}" data-d="${d}">Hoy no hay</button>`) : ''}${b.checkable && !done && !['plan', 'close', 'remind'].includes(b.kind) ? `<button class="btn sm ${b.highlight ? 'tint' : ''}" data-a="hl" data-id="${esc(b.id)}" data-d="${d}">${b.highlight ? 'Lo importante de hoy' : 'Hacerlo lo importante'}</button>` : ''}${b.checkable && !done && !['plan', 'close', 'wake', 'class', 'exam', 'remind'].includes(b.kind) ? `<button class="btn sm" data-a="mv-later" data-id="${esc(b.id)}" data-d="${d}">Más tarde</button><button class="btn sm" data-a="mv-at" data-id="${esc(b.id)}" data-d="${d}">A otra hora</button>${b.moved ? `<button class="btn sm" data-a="mv-undo" data-id="${esc(b.id)}" data-d="${d}">Donde estaba</button>` : ''}${b.taskId ? `<button class="btn sm" data-a="mv-tomorrow" data-id="${esc(b.taskId)}" data-d="${d}">Mañana</button>` : ''}` : ''}${b.kind === 'remind' ? `${done ? '' : `<button class="btn sm" data-a="rem-snooze" data-id="${b.id}" data-d="${d}" data-v="60">En 1 hora</button>`}<button class="btn sm" data-a="rem-edit" data-id="${b.id.slice(4)}">Editar</button>` : ''}${B.swappable(b) && !done ? `<button class="btn sm" data-a="swap" data-id="${esc(b.id)}" data-d="${d}">${b.kind === 'gym' ? 'No puedo ir' : 'Cambiar por…'}</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm" data-a="hunger">Tengo hambre</button>` : ''}${b.checkable && !done && b.kind !== 'plan' && b.kind !== 'remind' ? `<button class="btn sm" data-a="excuse-block" data-id="${b.id}" data-d="${d}">Justificar</button>` : ''}${b.kind === 'gym' && E.mod(S, 'training') ? `<button class="btn sm tint" data-a="session" data-r="${b.routineId || ''}">Registrar series</button>` : ''}${b.kind === 'fast' && !done ? `<button class="btn sm" data-a="fast-skip" data-id="${b.id}" data-d="${d}">Me lo he saltado</button>` : ''}${b.kind === 'study' && !b.programId ? `<button class="btn sm" data-a="srs-from" data-v="${esc(b.title.replace(/^Estudio · /, ''))}">Añadir a repaso</button>` : ''}${b.programId ? `<button class="btn sm" data-a="prog-edit" data-id="${b.programId}">Programa</button>` : ''}${b.kind === 'meal' && E.mod(S, 'nutrition') ? `<button class="btn sm tint" data-a="meal-add" data-m="${esc(b.title)}">Registrar comida</button>` : ''}${b.url ? `<a class="btn sm" href="${esc(b.url)}">Abrir</a>` : ''}${b.projectId ? `<button class="btn sm" data-a="proj-log" data-id="${b.projectId}">Registrar avance</button>` : ''}</div></div>` : ''}</div>`;
 }
 const focusable = (b) => b.checkable && ['study', 'project', 'aptitud', 'habit', 'task', 'exam', 'fixed'].includes(b.kind) && !/volunt/i.test(b.title);
+
+// ───────── TABLERO: tres facciones, un vistazo ─────────
+const nextExam = (n) => (S.tasks || []).filter(t => ['examen', 'parcial'].includes(t.type) && !t.done && !S.deleted?.[t.id] && t.date >= n.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+const inDays = (d, n) => { const k = E.diffDays(d, n.date); return k === 0 ? 'hoy' : k === 1 ? 'mañana' : `en ${k} días`; };
+function todayMove(p) { const g = p.blocks.find(b => b.kind === 'gym'), r = p.blocks.find(b => b.kind === 'run'); return { g, r, main: g || r || p.blocks.find(b => b.kind === 'workout') }; }
+function gauge10(v) { const L = Math.PI * 46; return `<svg class="g10" viewBox="0 0 108 62" role="img" aria-label="${v == null ? 'Sin notas' : `Media ${nf(v)}`}"><path class="tr" d="M8 56A46 46 0 01100 56"/>${v == null ? '' : `<path class="vl" d="M8 56A46 46 0 01100 56" stroke-dasharray="${(Math.max(0, Math.min(10, v)) / 10 * L).toFixed(1)} 400"/>`}<text x="54" y="55">${v == null ? '–' : nf(v)}</text></svg>`; }
+function board(p, n) {
+  const { comps } = healthComps(n); const ok = comps.filter(c => c.state === 'ok').length, any = comps.some(c => c.state !== 'nodata'); const M = todayMove(p); const add = E.healthAdds(S, p)[0];
+  const mv = M.main ? `${esc(M.main.title)}${E.isDoneLike(M.main.status) ? ', hecho' : `, ${E.fmt(M.main.start)}`}` : add ? esc(add.t) : 'Hoy, descanso';
+  const b = E.readingStats(S, n.date).reading[0]; const fh = finHabit(); let fd = null; if (fh) for (let i = 0; i < 8; i++) { const d = E.addDays(n.date, i); if (E.habitOn(fh, d) && !(i === 0 && S.log?.[d]?.blocks?.['habit:' + fh.id]?.status === 'done')) { fd = d; break; } }
+  const gp = E.gpa(S), ex = nextExam(n); const c = (f) => `--c:${fc(f)}`;
+  return `<div class="tri"><button class="tc tc-f" style="${c('fisico')}" data-go="f/fisico"><span class="tn">Físico</span><span class="tv num">${ok}<small> de ${comps.length}</small></span><span class="segs">${comps.map(x => `<i class="${x.state}"></i>`).join('')}</span><span class="ts">${any ? '' : 'Esperando datos. '}${mv}</span><span class="tb">${bodyFig(p, n, true)}</span></button>
+    <button class="tc" style="${c('personal')}" data-go="f/personal"><span class="tn">Personal</span>${b ? `<span class="tt">${esc(b.title)}</span><span class="bar"><i style="width:${b.pages ? Math.min(100, (b.cur || 0) / b.pages * 100) : 0}%"></i></span><span class="ts num">${b.cur || 0}${b.pages ? ` de ${b.pages}` : ''} páginas</span>` : '<span class="tt">Sin libro este mes</span>'}${fd ? `<span class="ts">Finanzas, ${E.diffDays(fd, n.date) < 2 ? inDays(fd, n) : E.DOWS[E.isoDow(fd) - 1].toLowerCase()}</span>` : ''}</button>
+    <button class="tc" style="${c('profesional')}" data-go="f/profesional"><span class="tn">Profesional</span>${gauge10(gp.current)}<span class="ts">${gp.current == null ? 'Media, sin notas aún' : 'Media actual'}</span>${ex ? `<span class="ts">${esc(ex.subject || ex.title)}, ${inDays(ex.date, n)}</span>` : ''}</button></div>`;
+}
+function goalRows(fid, n) {
+  const L = (S.goals || []).filter(g => g.faction === fid && g.auto?.type !== 'composite' && !g.private && !S.deleted?.[g.id]); if (!L.length) return '';
+  return `<div class="section">Objetivos</div><div class="list">${L.map(g => { const q = E.goalProgress(S, g, n.date); return `<button class="li gr" style="--c:${fc(fid)}" data-a="goal-edit" data-id="${g.id}"><div class="grow"><div class="row"><b>${esc(g.title)}</b><span class="right num sub">${nf(q.current ?? 0)} de ${nf(q.target)} ${esc(g.unit || '')}</span></div><div class="bar"><i style="width:${q.pct || 0}%"></i></div></div></button>`; }).join('')}</div>`;
+}
+function viewFaccion(fid) {
+  const n = now(), p = plan(n.date), f = S.factions.find(x => x.id === fid); if (!f) return viewHoy();
+  let h = header(E.prettyDate(n.date), f.name); const nav = (go_, t, s = '') => `<button class="li navli" data-go="${go_}"><div class="grow"><b>${t}</b>${s ? `<div class="sub">${s}</div>` : ''}</div><span class="chev">›</span></button>`;
+  if (fid === 'fisico') { const A = E.healthAdds(S, p); let sh = []; for (let i = 0; i < 7; i++) sh.push(...E.healthShifts(S, E.addDays(n.date, -i), ctx()).map(x => ({ ...x, d: E.addDays(n.date, -i) })));
+    const sn = new Set(); sh = sh.filter(x => !sn.has(x.metric) && sn.add(x.metric));
+    h += gymToday(p, n) + healthBlock(p, n, true); if (A.length || sh.length) h += `<div class="section">Cambios</div><div class="list">${A.map(x => `<div class="li"><div class="grow"><b>${esc(x.t)}</b><div class="sub">Hoy, porque ${esc(x.why)}</div></div></div>`).join('')}${sh.map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b><div class="sub">${x.up ? 'Ya en tu meta' : 'Por debajo de tu meta'}</div></div><span class="val">${E.prettyDate(x.d, { dow: false })}</span></div>`).join('')}</div>`;
+    return h + goalRows(fid, n) + `<div class="section"></div><div class="list">${nav('salud', 'Rutinas, sueño y cuerpo')}</div>`; }
+  if (fid === 'personal') { const b = E.readingStats(S, n.date).reading[0]; h += b ? `<div class="card" style="--c:${fc(fid)}"><b style="font-size:20px">${esc(b.title)}</b><div class="bar" style="margin:14px 0 8px"><i style="width:${b.pages ? Math.min(100, (b.cur || 0) / b.pages * 100) : 0}%"></i></div><div class="row"><span class="sub num">${b.cur || 0}${b.pages ? ` de ${b.pages}` : ''} páginas</span><button class="btn sm tint right" data-a="book-page" data-id="${b.id}">Voy por…</button></div></div>` : `<div class="card empty">Escribe en Hoy el libro del mes y sus páginas.</div>`;
+    return h + accountsBlock() + goalRows(fid, n) + `<div class="section"></div><div class="list">${nav('lectura', 'Lectura')}${nav('cartera', 'Dinero')}</div>`; }
+  const gp = E.gpa(S), EX = (S.tasks || []).filter(t => ['examen', 'parcial'].includes(t.type) && !t.done && !S.deleted?.[t.id] && t.date >= n.date).sort((a, b) => a.date.localeCompare(b.date)); const G = (S.grades?.subjects || []).filter(x => !S.deleted?.[x.id]);
+  h += `<button class="card media" style="--c:${fc(fid)}" data-go="notas">${gauge10(gp.current)}<div><b>Media actual</b><div class="sub">${gp.current == null ? 'Se llena con tu primera nota' : `${G.filter(x => E.subjectGrade(x).cur != null).length} de ${G.length} asignaturas con nota`}</div></div></button>`;
+  if (EX.length) h += `<div class="section">Exámenes</div><div class="list">${EX.slice(0, 8).map(t => `<button class="li" style="width:100%;text-align:left" data-a="cal-row" data-id="exam:${t.id}" data-d="${t.date}"><div class="grow"><b>${esc(t.subject || t.title)}</b><div class="sub">${E.prettyDate(t.date)}${t.time ? ', ' + t.time : ''}</div></div><span class="val num">${inDays(t.date, n)}</span></button>`).join('')}</div>`;
+  const g0 = G.map(x => [x, E.subjectGrade(x)]).filter(([, g]) => g.cur != null).sort((a, b) => a[1].cur - b[1].cur); if (g0.length) h += `<div class="section">Asignaturas</div><div class="list">${g0.map(([x, g]) => `<div class="li gr" style="--c:${fc(fid)}"><div class="grow"><div class="row"><b>${esc(x.name)}</b><span class="right num">${nf(g.cur)}</span></div><div class="bar"><i style="width:${g.cur * 10}%"></i></div></div></div>`).join('')}</div>`;
+  return h + goalRows(fid, n) + `<div class="section"></div><div class="list">${nav('notas', 'Apuntar una nota')}${nav('focus', 'Enfoque')}</div>`;
+}
+// ───────── CALENDARIO ─────────
+const calMain = (b) => ['gym', 'run', 'workout', 'exam', 'cal', 'meeting', 'fixed', 'party', 'project'].includes(b.kind) || b.id === `habit:${finHabit()?.id}`;
+const calDots = (d) => { const every = new Set((S.recurring || []).filter(r => r.days?.length === 7).map(r => 'rec:' + r.id)); const B = plan(d).blocks.filter(b => calMain(b) && b.kind !== 'plan' && b.id !== 'goal:walk' && !every.has(b.id)); const due = E.allMilestones(S).filter(m => m.due === d); return { B, due, col: [...new Set([...B.map(b => b.faction), ...due.map(m => m.faction)])], ex: B.some(b => b.kind === 'exam') }; };
+function viewMes(n) {
+  const M = calM || n.date.slice(0, 7), sel = calD || (M === n.date.slice(0, 7) ? n.date : M + '-01'), first_ = M + '-01', a = E.addDays(first_, 1 - E.isoDow(first_)); const [y, m] = M.split('-').map(Number);
+  let g = ''; for (let i = 0; i < 42; i++) { const d = E.addDays(a, i); if (i >= 28 && d.slice(0, 7) !== M && E.isoDow(d) === 1) break; const out = d.slice(0, 7) !== M, x = out ? { B: [], col: [], due: [] } : calDots(d), hol = !out && E.officialDay(S, d)?.holiday;
+    g += `<button class="cd${out ? ' out' : ''}${d === n.date ? ' tod' : ''}${d === sel ? ' sel' : ''}${hol ? ' hol' : ''}" data-a="cal-d" data-d="${d}" aria-label="${E.prettyDate(d)}"><span class="cn num">${Number(d.slice(8))}</span><span class="cdots">${x.col.slice(0, 3).map(f => `<i style="--c:${fc(f)}"></i>`).join('')}</span><span class="cts">${x.B.slice(0, 3).map(b => `<i style="--c:${fc(b.faction)}">${esc(b.title.replace(/^(Examen|Parcial) · /, ''))}</i>`).join('')}</span></button>`; }
+  const P = plan(sel), L = P.blocks.filter(b => !['commute', 'wake', 'sleep', 'after', 'plan', 'close'].includes(b.kind)); const due = E.allMilestones(S).filter(x => x.due === sel).map(x => x.title).concat((S.goals || []).filter(x => x.deadline === sel).map(x => x.title)); const hol = E.officialDay(S, sel)?.holiday;
+  return `<div class="calw"><div class="row calh"><b>${E.cap1(E.MONTHS[m - 1])} ${y}</b><div class="btns right">${M !== n.date.slice(0, 7) ? `<button class="btn sm" data-a="cal-m" data-v="0">Hoy</button>` : ''}<button class="btn sm" data-a="cal-m" data-v="-1" aria-label="Mes anterior">‹</button><button class="btn sm" data-a="cal-m" data-v="1" aria-label="Mes siguiente">›</button></div></div>
+    <div class="calg hd">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div><div class="calg">${g}</div></div>
+    <div class="section">${E.cap1(E.prettyDate(sel))}<button class="btn sm tint" data-a="ev-new">Añadir</button></div>
+    <div class="list">${hol ? `<div class="li calr" style="--c:var(--red)"><span class="num">Fiesta</span><i></i><div class="grow"><b>${esc(hol.name || 'Festivo')}</b></div></div>` : ''}${due.map(t => `<div class="li calr"><span class="num">Meta</span><i></i><div class="grow"><b>${esc(t)}</b></div></div>`).join('')}${L.map(b => `<button class="li calr" style="--c:${fc(b.faction)}" data-a="cal-row" data-id="${b.id}" data-d="${sel}"><span class="num">${E.fmt(b.start % 1440)}</span><i></i><div class="grow"><b>${esc(b.title)}</b></div>${E.isDoneLike(b.status) ? svgS(I.check, 16) : ''}</button>`).join('')}${!L.length && !due.length && !hol ? '<div class="empty">Nada este día.</div>' : ''}</div>`;
+}
 
 // ───────── SEMANA ─────────
 function viewSemana() {
   const n = now(); const mon = E.mondayOf(n.date);
-  let h = header(`Semana ${E.weekKey(n.date).slice(-2)}`, semTab === 'evo' ? 'Evolución' : 'Semana');
-  h += `<div class="seg" style="margin-bottom:16px"><button class="${semTab !== 'evo' ? 'on' : ''}" data-a="sem-tab" data-v="semana">Esta semana</button><button class="${semTab === 'evo' ? 'on' : ''}" data-a="sem-tab" data-v="evo">Evolución</button></div>`;
-  if (semTab === 'evo') return h + viewEvolucion();
+  let h = header(semTab === 'mes' ? String(ED()) : `Semana ${E.weekKey(n.date).slice(-2)}`, semTab === 'evo' ? 'Evolución' : semTab === 'mes' ? 'Calendario' : 'Semana');
+  h += `<div class="seg" style="margin-bottom:16px"><button class="${semTab === 'mes' ? 'on' : ''}" data-a="sem-tab" data-v="mes">Mes</button><button class="${semTab === 'semana' ? 'on' : ''}" data-a="sem-tab" data-v="semana">Semana</button><button class="${semTab === 'evo' ? 'on' : ''}" data-a="sem-tab" data-v="evo">Evolución</button></div>`;
+  if (semTab === 'evo') return h + viewEvolucion(); if (semTab === 'mes') return h + viewMes(n);
   if (!E.isActive(S, n.date)) return h + `<div class="card empty">La planificación semanal empieza el ${E.startDate(S) ? E.prettyDate(E.startDate(S)) : '—'}.</div>`;
   if (!E.weekApproved(S, n.date)) h += `<button class="banner info" data-go="plan">${svgS(I.week, 24)}<div class="grow"><b>Esta semana no está planificada</b><br>Dime exámenes, carga de cada día y foco.</div><span class="muted">›</span></button>`;
   else {
@@ -628,8 +700,7 @@ function viewEntreno() {
   const done = { gym: 0, run: 0, core: 0 };
   for (let d = mon; d <= n.date; d = E.addDays(d, 1)) for (const [id, v] of Object.entries(S.log?.[d]?.blocks || {})) if (v.status === 'done') { if (id === 'gym' || id.startsWith('gym:') || id.startsWith('comp:gym') || id === 'comp:home') done.gym++; else if (id === 'run' || id.startsWith('run:')) done.run++; else if (id.startsWith('core') || id === 'comp:core') done.core++; }
   const plan = { gym: Object.values(T.days || {}).filter(x => x?.startsWith('r:')).length, run: Object.values(T.days || {}).filter(x => x === 'run').length, core: (T.coreDays || []).length };
-  let h = `<div class="card"><div class="kv"><div><b>${done.gym}/${plan.gym}</b><span>Gym</span></div><div><b>${done.run}/${plan.run}</b><span>Carreras</span></div><div><b>${done.core}/${plan.core}</b><span>Core</span></div></div>
-    <div style="margin-top:16px"><button class="btn primary block" data-a="session">Registrar sesión</button></div></div>`;
+  let h = gymToday(E.buildDay(S, n.date, ctx()), n); const H0 = h; h = `<div class="kv" style="padding:6px 0 14px"><div><b>${done.gym}/${plan.gym}</b><span>Gym</span></div><div><b>${done.run}/${plan.run}</b><span>Carreras</span></div><div><b>${done.core}/${plan.core}</b><span>Core</span></div></div>`;
   h += `<div class="section">Semana tipo</div><div class="list">`;
   for (let d = 1; d <= 7; d++) h += `<div class="li"><div class="grow">${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d - 1]}</div>
     <select data-a="tday" data-d="${d}"><option value="">Descanso</option><option value="run" ${T.days?.[d] === 'run' ? 'selected' : ''}>Correr</option>${(T.routines || []).map(r => `<option value="r:${r.id}" ${T.days?.[d] === 'r:' + r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
@@ -640,6 +711,7 @@ function viewEntreno() {
   for (const r of T.routines || []) h += `<div class="li"><div class="grow"><div style="font-weight:600">${esc(r.name)}</div><div class="sub ellipsis">${esc(r.exercises.join(' · '))}</div></div><button class="btn sm" data-a="routine-edit" data-id="${r.id}">Editar</button></div>`;
   h += `</div>`;
   { const mv = [...new Map((T.routines || []).flatMap(r => r.exercises || []).map(e => [E.norm(E.exOf(e).name), e])).values()].map(e => E.exLoad(S, e, n.date)).filter(x => x.last && x.dir); if (mv.length) h += `<div class="section">Pesos para la próxima vez</div><div class="list">${mv.map(x => `<div class="li"><div class="grow">${esc(x.name)}</div><span class="extip ${x.dir > 0 ? 'up' : 'down'}" style="margin:0">${esc(x.tip)}</span></div>`).join('')}</div>`; }
+  const setup = h; h = '';
   const hist = [];
   for (const s of T.sessions || []) hist.push({ date: s.date, title: s.routine || 'Sesión', sub: `${s.exercises.length} ejercicios · ${Math.round(s.exercises.reduce((t, e) => t + e.sets.reduce((a, x) => a + (Number(x.kg) || 0) * (Number(x.reps) || 0), 0), 0)).toLocaleString('es')} kg de volumen` });
   for (const [d, v] of Object.entries(S.log || {})) for (const [id, x] of Object.entries(v.blocks || {})) if (/:(hevy|strava)-/.test(id)) hist.push({ date: d, title: (x.sport || 'Entreno'), sub: `${x.source === 'hevy' ? 'Hevy' : 'Strava'}${x.volume ? ' · ' + x.volume.toLocaleString('es-ES') + ' kg' : ''}${x.km ? ' · ' + String(x.km).replace('.', ',') + ' km' : ''}` }); else if (id.includes(':whoop:')) hist.push({ date: d, title: (x.sport || 'Entreno').replace(/-/g, ' '), sub: `Whoop${x.strain != null ? ' · esfuerzo ' + Number(x.strain).toFixed(1).replace('.', ',') : ''}` });
@@ -647,7 +719,7 @@ function viewEntreno() {
   h += entrenoExtras();
   const ST = strengthTrend(); if (ST.length) h += `<div class="section">Fuerza</div><div class="list">${ST.slice(0, 8).map(x => { const vs = x.L.slice(-12).map(z => z.v), lo = Math.min(...vs), hi = Math.max(...vs); const pts = vs.map((v, i) => `${(2 + i * 56 / Math.max(1, vs.length - 1)).toFixed(1)},${(20 - (hi > lo ? (v - lo) / (hi - lo) : .5) * 16).toFixed(1)}`).join(' '); return `<div class="li"><div class="grow"><div style="font-weight:600">${esc(x.n)}</div><div class="sub">Mejor: ${nf(x.best.kg)} kg × ${x.best.r}</div></div>${vs.length > 1 ? `<svg class="spk" viewBox="0 0 60 24" aria-hidden="true"><polyline points="${pts}"/></svg><span class="val num">${x.pct > 0 ? '+' : ''}${x.pct} %</span>` : ''}</div>`; }).join('')}</div>`;
   h += `<div class="section">Historial</div><div class="list">${hist.length ? hist.slice(0, 25).map(x => `<div class="li"><div class="grow"><div style="font-weight:600;text-transform:capitalize">${esc(x.title)}</div><div class="sub">${esc(x.sub)}</div></div><span class="val">${E.prettyDate(x.date, { dow: false })}</span></div>`).join('') : '<div class="empty">Tus sesiones y los entrenos de Whoop aparecerán aquí.</div>'}</div>`;
-  return h;
+  const fold = (t, x) => `<details class="gfold"><summary><b>${t}</b><span class="chev">›</span></summary>${x}</details>`; return H0 + `<div class="gfolds">${fold('Progreso e historial', h)}${fold('Rutinas y horario', setup)}</div>`;
 }
 const photoUrl = (path) => `/api/photo?u=${UID}&path=${encodeURIComponent(path)}`;
 function viewNutri() {
@@ -871,7 +943,7 @@ function daySummary(p) {
 }
 
 // ───────── EVOLUCIÓN ─────────
-let semTab = 'semana';
+let semTab = 'mes', calM = null, calD = null;
 function barChart(items, opts = {}) {
   const W = 320, H = opts.h || 120, pad = 18, n = items.length; if (!n) return '';
   const max = opts.max || Math.max(1, ...items.map(i => i.v || 0)); const bw = Math.max(4, (W - 8) / n - 4);
@@ -926,7 +998,7 @@ function viewEvolucion() {
   h += patternsBlock();
   h += `<div class="section">Qué te sienta bien <small>${ins.need ? '' : ins.days + ' días'}</small></div><div class="card">${ins.need ? `<div class="sub">Apunta cómo estás al cerrar el día (o en el widget de Ánimo). Con ${ins.need} día${ins.need === 1 ? '' : 's'} más te enseño qué acompaña a tus mejores días.</div>` : ins.list.length ? ins.list.slice(0, 5).map(x => `<div class="ins"><span class="grow">${esc(x.name)}</span><span class="num tiny">${String(x.yes).replace('.', ',')} vs ${String(x.no).replace('.', ',')}</span><b class="num" style="color:${x.diff >= 0 ? 'var(--green)' : 'var(--red)'}">${x.diff > 0 ? '+' : ''}${String(x.diff).replace('.', ',')}</b></div>`).join('') + `<div class="tiny" style="margin-top:8px">Ánimo medio (1–5) los días con y sin cada cosa. Correlación, no causa.</div>` : '<div class="sub">Aún no hay suficiente variedad para comparar.</div>'}</div>`;
   const HX = { ...(SERVER.whoop?.history || {}) }; for (const [dd, v] of Object.entries(E.localHist(S))) HX[dd] = { ...(HX[dd] || {}), ...v };
-  for (const [k, label, conv, unit] of [['studyMin', 'Enfoque', v => Math.round(v / 6) / 10, ' h'], ['mood', 'Ánimo', v => v, ''], ['pages', 'Páginas leídas', v => v, ' pág'], ['duoXp', 'Duolingo', v => v, ' XP'], ['papers', 'Papers', v => v, ''], ['commits', 'Commits', v => v, ''], ['spend', 'Gasto', v => Math.round(v), ' €'], ['spendCard', 'Gasto con tarjeta', v => Math.round(v), ' €']]) {
+  for (const [k, label, conv, unit] of [['studyMin', 'Enfoque', v => Math.round(v / 6) / 10, ' h'], ['mood', 'Ánimo', v => v, ''], ['pages', 'Páginas leídas', v => v, ' pág'], ['papers', 'Papers', v => v, ''], ['commits', 'Commits', v => v, ''], ['spend', 'Gasto', v => Math.round(v), ' €'], ['spendCard', 'Gasto con tarjeta', v => Math.round(v), ' €']]) {
     if (!Object.values(HX).some(d => d[k])) continue; if (k === 'pages' || k === 'studyMin' || k === 'mood') { /* datos propios */ } const pts = []; for (let i = 13; i >= 0; i--) { const d = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(d, { dow: false }), short: E.DOW_SHORT[E.isoDow(d) - 1], v: HX[d]?.[k] != null ? conv(HX[d][k]) : null }); }
     h += `<div class="section">${label} <small>14 días · ${E.SOURCES[E.srcOf(k)]}</small></div><div class="card">${barChart(pts, { unit, labels: true, aria: label + ' por día' })}</div>`;
   }
@@ -1059,7 +1131,7 @@ const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 
 function connStatus(p) {
   const x = SERVER.whoop?.ext?.[p]; if (!x) return null;
   if (x.ok === false) return { bad: true, t: x.error || 'Error' };
-  const sum = { duolingo: () => `Racha ${x.streak} · ${x.today ? 'hecho hoy' : 'hoy sin hacer'}`, zotero: () => `${x.total} en tu biblioteca`, github: () => `${E.metricValue('commits', now().date)} commits esta semana`, strava: () => `${E.metricValue('runKmW', now().date)} km esta semana`, bank: () => `${fmtEur(x.balance)} · ${fmtEur(x.week)} gastados en 7 días`, trading212: () => x.total != null ? `Cartera ${fmtEur(x.total)}` : 'Conectado' }[p];
+  const sum = { zotero: () => `${x.total} en tu biblioteca`, github: () => `${E.metricValue('commits', now().date)} commits esta semana`, strava: () => `${E.metricValue('runKmW', now().date)} km esta semana`, bank: () => `${fmtEur(x.balance)} · ${fmtEur(x.week)} gastados en 7 días`, trading212: () => x.total != null ? `Cartera ${fmtEur(x.total)}` : 'Conectado' }[p];
   return { t: (sum ? sum() : 'Conectado') + ' · ' + ago(x.at) };
 }
 const fmtEur = (v) => v == null ? '—' : Math.round(v).toLocaleString('es-ES') + ' €';
@@ -1225,11 +1297,20 @@ const GUESS = [[/press cerrado|agarre cerrado/i, ['Tríceps', 'Pecho']], [/press
 function musclesOf(name) { const b = (S.training.bank || []).find(x => x.name.toLowerCase() === String(name).toLowerCase()); if (b?.muscles?.length) return b.muscles; for (const [re, m] of GUESS) if (re.test(name)) return m; return []; }
 const BANK_BASE = [['Press banca', 'Pecho,Tríceps', 'gym'], ['Press inclinado con mancuernas', 'Pecho,Hombros', 'mancuernas'], ['Flexiones', 'Pecho,Tríceps', 'peso corporal'], ['Flexiones declinadas', 'Pecho,Hombros', 'peso corporal'], ['Fondos en paralelas', 'Pecho,Tríceps', 'peso corporal'], ['Dominadas', 'Espalda,Bíceps', 'peso corporal'], ['Remo con barra', 'Espalda,Bíceps', 'gym'], ['Remo con mancuerna', 'Espalda', 'mancuernas'], ['Jalón al pecho', 'Espalda,Bíceps', 'gym'], ['Remo invertido en mesa', 'Espalda,Bíceps', 'peso corporal'], ['Remo con goma', 'Espalda', 'gomas'], ['Press militar', 'Hombros,Tríceps', 'gym'], ['Elevaciones laterales', 'Hombros', 'mancuernas'], ['Pike push-up', 'Hombros,Tríceps', 'peso corporal'], ['Face pull con goma', 'Hombros,Espalda', 'gomas'], ['Curl con barra', 'Bíceps', 'gym'], ['Curl martillo', 'Bíceps', 'mancuernas'], ['Curl con goma', 'Bíceps', 'gomas'], ['Extensión de tríceps en polea', 'Tríceps', 'gym'], ['Fondos en banco', 'Tríceps', 'peso corporal'], ['Sentadilla', 'Cuádriceps,Femoral y glúteo', 'gym'], ['Sentadilla goblet', 'Cuádriceps,Femoral y glúteo', 'mancuernas'], ['Sentadilla búlgara', 'Cuádriceps,Femoral y glúteo', 'peso corporal'], ['Zancadas', 'Cuádriceps,Femoral y glúteo', 'peso corporal'], ['Prensa', 'Cuádriceps', 'gym'], ['Peso muerto rumano', 'Femoral y glúteo,Espalda', 'gym'], ['Hip thrust', 'Femoral y glúteo', 'gym'], ['Puente de glúteo a una pierna', 'Femoral y glúteo', 'peso corporal'], ['Curl femoral', 'Femoral y glúteo', 'gym'], ['Plancha', 'Core', 'peso corporal'], ['Plancha lateral', 'Core', 'peso corporal'], ['Elevación de piernas', 'Core', 'peso corporal'], ['Dead bug', 'Core', 'peso corporal'], ['Rueda abdominal', 'Core', 'gym'], ['Elevación de gemelos', 'Gemelos', 'peso corporal'], ['Burpees', 'Cuádriceps,Pecho,Core', 'peso corporal']];
 function weekMuscles(n) { const mon = E.mondayOf(n.date); const sets = Object.fromEntries(MUSCLES.map(m => [m, 0])); for (const s of S.training.sessions || []) if (s.date >= mon && s.date <= n.date) for (const e of s.exercises || []) { const k = (e.sets || []).filter(x => Number(x.reps) > 0).length; musclesOf(e.name).forEach((m, i) => { sets[m] = (sets[m] || 0) + (i ? k / 2 : k); }); } return sets; }
-// Silueta de atleta: cada músculo más intenso cuantas más series lleva esta semana
+// Silueta de atleta. Los músculos de hoy van encendidos; los entrenados se apagan cada día. El corazón late a tu pulso en reposo y el contorno toma el color de tu recuperación
 const BODY = {"b":["M0 8C10 8 15.5 15 15 27C14.5 38 8 50 0 52Z","M0 44L9.5 44C9.5 54 11 61 17 64.5C26 69 36 69 45 73C57 78 64 88 65.5 101C68.5 117 73 131 74 147C80 159 82.5 177 83.5 196C84 209 88.5 219 90 231C91 242 87 251 82.5 252C78 252 77.5 243 76.5 234C75.5 224 75.5 215 73.5 206C68 190 62 174 58.5 157C54 143 50.5 128 47.5 116C46.5 136 38 160 32.5 184C32 196 36.5 210 40 225C45.5 246 45.5 272 39.5 298C36.5 311 34.5 322 35 332C38.5 346 38.5 362 33 384C29.5 398 26 408 25.5 417C28 425 31.5 431 29.5 435C25 438 15 438 11.5 434C10.5 428 13.5 422 13.5 415C13.5 400 9 382 9.5 362C9.700 350 14 340 13.5 328C12.5 314 8.5 296 6.5 276C5 260 4 242 2 226L0 224Z"],"f":{"Hombros":["M38.5 74.5C50 74 61 83 64 98C64.5 105 63 110 59.5 114C56 105 52 95 46 88C41.5 84 38.5 80 38.5 74.5Z"],"Pecho":["M2 84C10 76.5 24 75 33 79C42 86 48.5 97 50 108C43 119 27 124 13 119.5C5 117 2 112 2 105Z"],"Bíceps":["M57.5 118C62 113.5 67 114.5 68.5 120C71.5 131 73 141 71.5 150C67.5 157 62.5 153 60 146C56.5 136 53.5 126 57.5 118Z"],"Core":["M2 126C7 123.5 13 124.5 16.5 127L16 138.5C11 140.5 6 140.5 2 139.5Z","M2 143C7 142 12 142.5 15.8 142L15 155C11 157 6 157 2 156.5Z","M2 160C6 159.5 11 160 14.8 159L14.5 173C10 175 6 175 2 174.5Z","M2 178.5C6 178 11 178.5 14.5 177C15 190 11 205 4 217L2 218Z","M20.5 127C30 127 39 122 45.5 117C45 134 37 155 31 175C31 187 32 196 33.5 203C27 207 21 208 17 207C19 195 19.5 180 19 165C19 150 20.5 138 20.5 127Z"],"Cuádriceps":["M38.5 229C44 250 43.5 275 37.5 298C35.5 307 33 314 30.5 316C27 303 27 262 38.5 229Z","M35.5 224C27.5 250 24.5 285 27 312C22.5 313 20 304 18.5 294C13.5 272 13 246 20 226C25 220 32 219.5 35.5 224Z","M12 276C14 290 17.5 305 22 316C20.5 325 14.5 324 13.5 315C11.5 303 10.5 288 12 276Z"],"Gemelos":["M32.5 335C38 350 36.5 366 30.5 388C27 380 26 352 32.5 335Z","M17 338C11 353 11 368 16.5 388C20 374 21 354 17 338Z"]},"k":{"Espalda":["M1.5 58C5 63 9 66 14 68C21 71 28 73 34 75.5C27 82 19 92 14.5 104C11.5 120 7 134 1.5 144Z","M18 105C27 98 38 99 47.5 110C48.5 128 41 152 32 173C22 170 11 161 4.5 149C10.5 137 15 121 18 105Z","M1.5 154C8 164 18 173 30 178C29.5 186 30 191 31 196C21 197 9 201 1.5 208Z"],"Hombros":["M38 75.5C51 74 61 84 64 99C64 105 62 109 59 112C52 103 43 97 31.5 95C31 87 33 80 38 75.5Z"],"Tríceps":["M54 111C59 114 65 113 67.5 118C71.5 130 73 139 72 147C69 154 63 148 59.5 139C55.5 129 52.5 119 54 111Z"],"Femoral y glúteo":["M1.5 213C10 203 24 199 33 203C39 213 43 228 41 241C33 252 13 252 1.5 243Z","M40.5 248C44.5 266 42 292 35.5 319C30 317 27.5 303 26.5 288C26 270 29 255 40.5 248Z","M22.5 253C22 273 22 296 24.5 319C19 322 15.5 315 14 303C11 284 8.5 266 9 250C13 252 18 253 22.5 253Z"],"Gemelos":["M33 332C39.5 347 38.5 364 31 383C26 379 24 361 25 343C27 336 30 332 33 332Z","M21 336C23 352 22 370 18 387C12 375 10.5 356 15 340C17 336 19 335 21 336Z"]}};
-function bodyMap(ms) {
-  const two = (L) => L.map(d => `<path d="${d}"/><path transform="scale(-1 1)" d="${d}"/>`).join(''); const fig = (M, t) => `<svg viewBox="-94 4 188 436" role="img" aria-label="${t}"><g class="bod">${two(BODY.b)}</g>${Object.entries(M).map(([m, L]) => { const v = ms[m] || 0; return `<g class="mus" ${v ? `style="fill:var(--accent);fill-opacity:${(.3 + .7 * Math.min(1, v / 14)).toFixed(2)}"` : ''}><title>${m}: ${nf(v)} series</title>${two(L)}</g>`; }).join('')}</svg>`;
-  return `<div class="bodymap">${fig(BODY.f, 'Músculos de frente')}${fig(BODY.k, 'Músculos de espaldas')}</div>`;
+function bodyFig(p, n, mini) {
+  const { heat, today } = E.muscleHeat(S, n.date, ctx(), musclesOf, p); const W = SERVER.whoop, rec = W?.recovery?.date === n.date ? W.recovery : null; const tone = !rec ? '' : rec.score < 34 ? 'var(--red)' : rec.score < 67 ? 'var(--orange)' : 'var(--green)';
+  const two = (L) => L.map(d => `<path d="${d}"/><path transform="scale(-1 1)" d="${d}"/>`).join('');
+  const fig = (M, t, front) => `<svg viewBox="-98 0 196 444" role="img" aria-label="${t}">${tone ? `<g class="aura" style="stroke:${tone}">${two(BODY.b)}</g>` : ''}<g class="bod">${two(BODY.b)}</g>${Object.entries(M).map(([m, L]) => { const hoy = today[m] && !(heat[m] >= .99), v = Math.max((heat[m] || 0) ** 1.6, today[m] || 0); return `<g class="mus${hoy ? ' hoy' : ''}" ${v ? `style="fill:var(--mc);fill-opacity:${(.14 + .86 * v).toFixed(2)}"` : ''}><title>${m}</title>${two(L)}</g>`; }).join('')}${front && rec?.rhr ? `<path class="heart" d="M10 109C2 102 0 98 0 94.500C0 91 2.500 89 5 89C7.200 89 9 90.300 10 92.300C11 90.300 12.800 89 15 89C17.500 89 20 91 20 94.500C20 98 18 102 10 109Z" style="animation-duration:${(60 / rec.rhr).toFixed(2)}s"/>` : ''}</svg>`;
+  return `<span class="bodymap${mini ? ' mini' : ''}">${fig(BODY.f, 'Músculos de frente', true)}${fig(BODY.k, 'Músculos de espaldas')}</span>`;
+}
+// Solo lo que toca hoy, con el peso de cada ejercicio
+function gymToday(p, n) {
+  const { g, r, main } = todayMove(p); const R = g && routineById(g.routineId); const W = SERVER.whoop, rec = W?.recovery?.date === n.date ? W.recovery : null, sl = W?.sleep?.date === n.date ? W.sleep : null; const done = main && E.isDoneLike(main.status);
+  const facts = [rec && `Recuperación <b class="num">${nf(rec.score)} %</b>`, rec?.rhr && `Pulso <b class="num">${nf(rec.rhr)}</b>`, sl && `Sueño <b class="num">${nf(sl.hours)} h</b>`].filter(Boolean);
+  return `<section class="gymd" style="--c:${fc('fisico')}"><div class="row"><div class="grow"><h2>${main ? esc(main.title) : 'Hoy, descanso'}</h2>${main ? `<span class="sub">${done ? 'Hecho' : `Hoy a las ${E.fmt(main.start)}`}${g && r ? `. Después, ${esc(r.title.toLowerCase())} a las ${E.fmt(r.start)}` : ''}</span>` : ''}</div></div>${bodyFig(p, n)}${facts.length ? `<div class="hday">${facts.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
+    ${R ? `<div class="exl">${(R.exercises || []).map(e => { const x = E.exLoad(S, e, n.date); const rp = x.sets ? `${x.sets} × ${x.lo}${x.hi !== x.lo ? `–${x.hi}` : ''}` : ''; return `<div class="exr"><div class="grow"><b>${esc(x.name)}</b>${x.tip && !/^Elige/.test(x.tip) ? `<span class="${x.dir > 0 ? 'up' : x.dir < 0 ? 'down' : ''}">${esc(x.tip)}</span>` : ''}</div><span class="num">${rp}</span></div>`; }).join('')}</div>${done ? '' : `<button class="btn primary block" data-a="session">Registrar sesión</button>`}` : ''}</section>`;
 }
 // Fuerza estimada (fórmula de Epley) de la mejor serie de cada sesión
 function strengthTrend() {
@@ -1268,7 +1349,7 @@ function bankSheet(x) {
 function entrenoExtras() {
   const n = now(); const T = S.training; let h = '';
   const ms = weekMuscles(n); const any = Object.values(ms).some(Boolean);
-  h += `<div class="section">Músculos esta semana <small>series</small></div><div class="card">${bodyMap(ms)}<details class="msd"><summary>Ver series por músculo</summary>${MUSCLES.map(m => { const v = ms[m] || 0; return `<div class="mrow"><span>${m}</span><div class="mtrack"><i class="mzone"></i><i class="mfill" style="width:${Math.min(100, v / 22 * 100)}%;background:${v >= 10 ? 'var(--green)' : v ? 'var(--accent)' : 'transparent'}"></i></div><b class="num">${nf(v)}</b></div>`; }).join('')}</details><div class="tiny" style="margin-top:8px">${any ? 'Más intenso, más series. Lo habitual para ganar músculo es entre 10 y 20 por semana.' : 'Registra series y verás qué músculos trabajas.'}</div></div>`;
+  h += `<div class="section">Series por músculo <small>esta semana</small></div><div class="card">${MUSCLES.map(m => { const v = ms[m] || 0; return `<div class="mrow"><span>${m}</span><div class="mtrack"><i class="mzone"></i><i class="mfill" style="width:${Math.min(100, v / 22 * 100)}%;background:${v >= 10 ? 'var(--green)' : v ? 'var(--accent)' : 'transparent'}"></i></div><b class="num">${nf(v)}</b></div>`; }).join('')}</div>`;
   const tips = progressionTips(); if (tips.length) h += `<div class="section">Sugerencias</div><div class="list">${tips.map(t => `<div class="li"><span class="dot" style="--c:${t.good ? 'var(--green)' : 'var(--orange)'}"></span><div class="grow"><b>${esc(t.name)}</b> · ${esc(t.t)}<div class="sub">${esc(t.why)}</div></div></div>`).join('')}</div>`;
   const bank = (T.bank || []).filter(x => !S.deleted?.[x.id]);
   h += `<div class="section">Banco de ejercicios <button class="btn sm tint" data-a="bank-new">Añadir</button></div>`;
@@ -1441,7 +1522,7 @@ function recSheet(r) {
 }
 
 // ───────── CUERPO ─────────
-const SW = { wake: 'Al levantarte', breakfast: 'Con el desayuno', lunch: 'Con la comida', dinner: 'Con la cena', pregym: 'Antes del gym', postgym: 'Después del gym', bed: 'Antes de dormir', at: 'A una hora' };
+const SW = { wake: 'Al levantarte', breakfast: 'Con el desayuno', lunch: 'Con la comida', dinner: 'Con la cena', pregym: 'Antes del gym', postgym: 'Después del gym', bed: 'Antes de dormir', at: 'A una hora', auto: 'La app elige la hora cada día' };
 function suppSheet(sp) {
   sheet(`<h3>${sp ? 'Editar' : 'Nuevo suplemento'}</h3><div class="sub">Lo que tomas, cuánto y cuándo: te aviso en ese momento y lo marcas. Sigue la etiqueta o lo que te haya dicho tu médico.</div><form data-sheet="supp" data-id="${sp?.id || ''}">
     <div class="grid2"><div><label class="lab">Qué</label><input class="field" name="name" value="${esc(sp?.name || '')}" placeholder="Creatina" required></div><div><label class="lab">Cuánto</label><input class="field" name="dose" value="${esc(sp?.dose || '')}" placeholder="5 g"></div></div>
@@ -1611,33 +1692,26 @@ function viewFocus() {
 }
 
 // ───────── LECTURA ─────────
-const cover = (b, w = 56) => b?.cover ? `<img class="cover" style="width:${w}px" src="${esc(b.cover)}" alt="" loading="lazy">` : `<div class="cover ph" style="width:${w}px;--c:${['#FF9F0A', '#5E5CE6', '#30D158', '#FF375F', '#64D2FF'][(b?.title || '').length % 5]}"><span>${esc((b?.title || '?').slice(0, 1))}</span></div>`;
+const cover = () => '';
 function viewLectura() {
   const n = now(); const R = E.readingStats(S, n.date);
   let h = header('Lectura', 'Biblioteca');
   h += `<div class="card"><div class="kv"><div><b>${R.year}</b><span>libros ${n.date.slice(0, 4)}</span></div><div><b>${R.week}</b><span>páginas semana</span></div><div><b>${R.streak}</b><span>días seguidos</span></div></div></div>`;
   h += `<div class="section">Leyendo <button class="btn sm tint" data-a="book-add">Añadir</button></div>`;
   h += R.reading.length ? R.reading.map(b => { const pct = b.pages ? Math.round((b.cur || 0) / b.pages * 100) : 0; const left = b.pages ? b.pages - (b.cur || 0) : null; const days = left && R.avgDay ? Math.ceil(left / R.avgDay) : null;
-    return `<div class="card bookc"><div class="row" style="align-items:flex-start;gap:16px">${cover(b, 72)}<div class="grow"><div style="font-weight:700;font-size:18px;line-height:1.2">${esc(b.title)}</div><div class="sub">${esc(b.author || '')}</div><div class="row tiny" style="margin-top:12px"><span class="num">pág. ${b.cur || 0}${b.pages ? ' / ' + b.pages : ''}</span><span class="right">${pct}%</span></div><div class="bar" style="margin-top:6px;--c:var(--orange)"><i style="width:${pct}%"></i></div>${days ? `<div class="tiny" style="margin-top:6px">A tu ritmo, lo acabas en ${days} día${days === 1 ? '' : 's'}</div>` : ''}</div></div>
+    return `<div class="card bookc"><div class="row" style="align-items:flex-start;gap:16px">${cover(b, 72)}<div class="grow"><div style="font-weight:700;font-size:18px;line-height:1.2">${esc(b.title)}</div><div class="row tiny" style="margin-top:12px"><span class="num">pág. ${b.cur || 0}${b.pages ? ' / ' + b.pages : ''}</span><span class="right">${pct}%</span></div><div class="bar" style="margin-top:6px;--c:var(--orange)"><i style="width:${pct}%"></i></div>${days ? `<div class="tiny" style="margin-top:6px">A tu ritmo, lo acabas en ${days} día${days === 1 ? '' : 's'}</div>` : ''}</div></div>
       <div class="btns" style="margin-top:14px"><button class="btn sm primary" data-a="book-page" data-id="${b.id}">Voy por la página…</button><button class="btn sm" data-a="book-edit" data-id="${b.id}">Editar</button></div></div>`; }).join('') : `<div class="card empty">Nada empezado. Añade lo que lees y apunta por qué página vas: el resto lo cuenta LifeOS.</div>`;
-  if (R.queue.length) h += `<div class="section">Pendientes</div><div class="list">${R.queue.map(b => `<div class="li">${cover(b, 34)}<div class="grow"><div class="ellipsis">${esc(b.title)}</div><div class="sub">${esc(b.author || '')}</div></div><button class="btn sm" data-a="book-start" data-id="${b.id}">Empezar</button></div>`).join('')}</div>`;
+  if (R.queue.length) h += `<div class="section">Pendientes</div><div class="list">${R.queue.map(b => `<div class="li">${cover(b, 34)}<div class="grow"><div class="ellipsis">${esc(b.title)}</div></div><button class="btn sm" data-a="book-start" data-id="${b.id}">Empezar</button></div>`).join('')}</div>`;
   if (R.done.length) h += `<div class="section">Terminados</div><div class="shelf">${R.done.slice().reverse().map(b => `<button class="shelfb" data-a="book-edit" data-id="${b.id}">${cover(b, 64)}<span class="tiny ellipsis">${esc(b.title)}</span></button>`).join('')}</div>`;
   const pts = []; for (let i = 13; i >= 0; i--) { const dd = E.addDays(n.date, -i); pts.push({ label: E.prettyDate(dd, { dow: false }), short: E.DOW_SHORT[E.isoDow(dd) - 1], v: S.reading?.log?.[dd] ?? null }); }
   if (pts.some(x => x.v)) h += `<div class="section">Páginas <small>14 días</small></div><div class="card">${barChart(pts, { unit: ' pág', labels: true, aria: 'Páginas por día' })}</div>`;
   return h;
 }
 function bookSheet(b) {
-  const sh = sheet(`<h3>${b ? 'Editar libro' : 'Añadir libro'}</h3>${b ? '' : `<div class="sub">Busca el título y elige; rellena autor, páginas y portada.</div>`}<form data-sheet="book" data-id="${b?.id || ''}">
-    <label class="lab">Título</label><input class="field" name="title" value="${esc(b?.title || '')}" required autocomplete="off"><div id="olres" class="olres"></div>
-    <label class="lab">Autor</label><input class="field" name="author" value="${esc(b?.author || '')}">
+  const sh = sheet(`<h3>${b ? 'Editar libro' : 'Añadir libro'}</h3><form data-sheet="book" data-id="${b?.id || ''}">
+    <label class="lab">Título</label><input class="field" name="title" value="${esc(b?.title || '')}" required autocomplete="off">
     <div class="grid2"><div><label class="lab">Páginas</label><input class="field" name="pages" type="number" inputmode="numeric" value="${b?.pages || ''}"></div><div><label class="lab">Estado</label><select class="field" name="status">${[['reading', 'Leyendo'], ['queue', 'Pendiente'], ['done', 'Terminado']].map(([k, l]) => `<option value="${k}" ${(b?.status || 'reading') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-    <input type="hidden" name="cover" value="${esc(b?.cover || '')}"><div style="margin-top:18px"><button class="btn primary block">Guardar</button></div>${b ? `<div style="margin-top:10px"><button type="button" class="btn danger block" id="bdel">Quitar de la biblioteca</button></div>` : ''}</form>`);
-  const f = sh.querySelector('form'); let t;
-  f.title.oninput = () => { clearTimeout(t); const q = f.title.value.trim(); if (q.length < 3 || b) return; t = setTimeout(async () => {
-    try { const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=5&fields=title,author_name,number_of_pages_median,cover_i&lang=es`).then(r => r.json());
-      $('#olres').innerHTML = (r.docs || []).map((d, i) => `<button type="button" class="olr" data-i="${i}">${d.cover_i ? `<img src="https://covers.openlibrary.org/b/id/${d.cover_i}-S.jpg" alt="">` : '<span class="cover ph" style="width:28px"></span>'}<span class="grow"><b>${esc(d.title)}</b><br><span class="tiny">${esc((d.author_name || [])[0] || '')}${d.number_of_pages_median ? ' · ' + d.number_of_pages_median + ' pág.' : ''}</span></span></button>`).join('');
-      $('#olres').querySelectorAll('.olr').forEach(el => el.onclick = () => { const d = r.docs[Number(el.dataset.i)]; f.title.value = d.title; f.author.value = (d.author_name || [])[0] || ''; if (d.number_of_pages_median) f.pages.value = d.number_of_pages_median; f.cover.value = d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : ''; $('#olres').innerHTML = ''; });
-    } catch { } }, 350); };
+    <div style="margin-top:18px"><button class="btn primary block">Guardar</button></div>${b ? `<div style="margin-top:10px"><button type="button" class="btn danger block" id="bdel">Quitar de la biblioteca</button></div>` : ''}</form>`);
   const del = sh.querySelector('#bdel'); if (del) del.onclick = () => { tomb(b.id); S.reading.books = S.reading.books.filter(x => x.id !== b.id); closeSheet(); save(); };
 }
 function pageSheet(id) {
@@ -1847,7 +1921,7 @@ function draw() {
   if (!S.setupDone && !['setup', 'ajustes', 'ano', 'hoy'].includes(r)) { location.hash = '#/setup'; return; }
   const views = { hoy: viewHoy, semana: viewSemana, ano: viewAno, salud: viewSalud, ajustes: viewAjustes, lock: viewLock, close: viewClose, setup: viewSetup, plan: viewPlan, brief: viewBrief, wrapped: viewWrapped, coach: viewCoach, justify: viewJustify, focus: viewFocus, lectura: viewLectura, atajos: viewAtajos, programas: viewProgramas, cartera: viewCartera, notas: viewNotas, agenda: viewAgenda };
   if (r === 'hoy' && !viewDate && S.setupDone && S.lastBrief !== now().date && !E.softOn(S, now().date) && now().min < 13 * 60) { const p0 = plan(now().date); if (!p0.paused && !p0.unplanned) { location.hash = '#/brief'; return; } }
-  const v = views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify', 'focus'].includes(r);
+  const v = r.startsWith('f/') ? () => viewFaccion(r.slice(2)) : views[r] || viewHoy; const full = ['lock', 'setup', 'plan', 'brief', 'wrapped', 'coach', 'justify', 'focus'].includes(r);
   const scroll = window.scrollY;
   app.innerHTML = v() + (full ? '' : tabbar(r));
   app.className = full ? (r === 'coach' ? 'app' : '') : 'app'; document.documentElement.dataset.route = r;
@@ -1867,10 +1941,9 @@ function capChip(x) {
   return `<span class="chip ${x.kind === 'error' ? 'err' : ''}" style="height:auto;padding:6px 12px;white-space:normal">${esc(t)}</span>`;
 }
 // Separa «gym a las 7, examen el martes, comprar leche» sin romper «cena con Ana el viernes, 21:30»
-// Si no sabes las páginas, las busco; si no aparecen, te las pido una vez
-async function bookPages(title) {
-  let pg = null; try { const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(title)}&limit=3&fields=title,number_of_pages_median`).then(r => r.json()); pg = (r.docs || []).map(d => d.number_of_pages_median).find(Boolean) || null; } catch { }
-  const b = E.readingOf(S).books.find(x => E.norm(x.title) === E.norm(title)); if (!b || b.pages) return; const v = prompt(`¿Cuántas páginas tiene ${title}?`, pg || ''); const k = Number(v); if (k > 0) { b.pages = k; b.updatedAt = Date.now(); save(); }
+// El libro es lo que tú escribes: título y páginas. Si faltan las páginas, se piden una vez
+function bookPages(title) {
+  const b = E.readingOf(S).books.find(x => E.norm(x.title) === E.norm(title)); if (!b || b.pages) return; const v = prompt(`¿Cuántas páginas tiene ${title}?`, ''); const k = Number(v); if (k > 0) { b.pages = k; b.updatedAt = Date.now(); save(); }
 }
 function splitCapture(text) {
   const out = []; for (const part of String(text || '').split(/\n|;/)) { if (E.parseBook(part)) { out.push(part.trim()); continue; } for (const bit of part.split(',')) { const b = bit.trim(); if (!b) continue; const onlyWhen = /^(el |a las |de |del |hoy|mañana|manana|pasado|\d)/i.test(b) && !/[a-záéíóúñ]{4,}/i.test(b.replace(/\b(el|a las|de|del|hoy|mañana|pasado|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|que viene|las)\b/gi, ''));
@@ -1972,6 +2045,11 @@ document.addEventListener('click', async (ev) => {
     case 'reflow': S.reflow ??= {}; S.reflow[n.date] = { from: n.min, at: Date.now() }; save(); toast('Día reajustado desde ahora'); break;
     case 'brief-go': { const w = plan(n.date).blocks.find(b => b.id === 'wake' && !E.isDoneLike(b.status)); if (w) setStatus(n.date, 'wake', 'done'); S.lastBrief = n.date; save(false); go('hoy'); break; }
     case 'sem-tab': semTab = v; draw(); break;
+    case 'cal-m': { const [y, m] = (calM || n.date.slice(0, 7)).split('-').map(Number); const k = v === '0' ? null : y * 12 + m - 1 + Number(v); calM = k == null ? null : `${Math.floor(k / 12)}-${String(k % 12 + 1).padStart(2, '0')}`; calD = calM ? (calM === n.date.slice(0, 7) ? null : calM + '-01') : null; draw(); break; }
+    case 'cal-d': calD = d === n.date ? null : d; if (calM || d.slice(0, 7) !== n.date.slice(0, 7)) calM = d.slice(0, 7); draw(); break;
+    case 'cal-row': { const dd = d; if (id.startsWith('habit:')) { const x = S.habits.find(z => 'habit:' + z.id === id); if (x) { habitSheet(x); break; } } if (id.startsWith('rec:')) { const x = S.recurring.find(z => 'rec:' + z.id === id); if (x) { eventSheet({ rep: 'week', r: x, date: dd }); break; } } const e = (S.extraBlocks?.[dd] || []).find(z => z.id === id); if (e) { eventSheet({ rep: 'once', e, date: dd }); break; } const ex = (S.tasks || []).find(z => 'exam:' + z.id === id); if (ex) { eventSheet({ rep: 'once', x: ex, date: dd }); break; } viewDate = dd === n.date ? null : dd; go('hoy'); break; }
+    case 'ev-new': eventSheet({ date: route() === 'semana' && semTab === 'mes' ? (calD || n.date) : n.date }); break;
+    case 'ev-del': { const k = a.dataset.k; if (k === 'rec') { tomb(id); S.recurring = S.recurring.filter(x => x.id !== id); } else if (k === 'task') { tomb(id); S.tasks = S.tasks.filter(x => x.id !== id); } else { tomb(id); S.extraBlocks[d] = (S.extraBlocks[d] || []).filter(x => x.id !== id); } closeSheet(); save(); toast('Quitado'); break; }
     case 'wrapped': openWrapped(v); break;
     case 'wr-next': { const len = wrappedSlides().length; if (WR.i < len - 1) { WR.i++; draw(); } break; }
     case 'wr-prev': if (WR.i > 0) { WR.i--; draw(); } break;
@@ -2018,7 +2096,7 @@ document.addEventListener('click', async (ev) => {
     case 'supp-info': suppInfo(id); break;
     case 'supp-add': { const g = B.suppGate(S, n.date), b = B.SUPPS.find(x => x.id === id); if (!g.ok) { healthSheet(id); break; } if (B.hasSupp(S, b)) { toast('Ya lo tienes'); break; } const x = B.makeSupp(S, b, n.date); (S.supps ??= []).push(x); closeSheet(); save(); toast(x.from > n.date ? `${b.name}, desde el ${E.prettyDate(x.from, { dow: false })}` : `Listo: ${b.name}`); break; }
     case 'supp-keep': { const x = S.supps.find(z => z.id === id); x.reviewed = n.date; x.updatedAt = Date.now(); save(); toast('Seguimos. Próxima revisión en 4 semanas'); break; }
-    case 'supp-stop': { const x = S.supps.find(z => z.id === id); if (!confirm(`¿Dejar ${x.name}?`)) break; tomb(id); S.supps = S.supps.filter(z => z.id !== id); save(); break; }
+    case 'supp-stop': { const x = S.supps.find(z => z.id === id); if (!confirm(`¿Dejar ${x.name}?`)) break; if (/creatina/i.test(x.name)) S.creatineOff = true; tomb(id); S.supps = S.supps.filter(z => z.id !== id); save(); break; }
     case 'swap': swapSheet(d, id); break;
     case 'swap-set': { const b = plan(d).blocks.find(x => x.id === id); const x = B.swapsFor(b.swapped ? { ...b, title: b.was } : b, S)[Number(a.dataset.i)]; ((S.swaps ??= {})[d] ??= {})[id] = x; closeSheet(); save(); toast(`Hoy: ${x.title}`); break; }
     case 'swap-undo': S.swaps[d][id] = null; closeSheet(); save(); break;
@@ -2035,7 +2113,7 @@ document.addEventListener('click', async (ev) => {
       if (P0.bed != null && st + (b0.end - b0.start) > P0.bed) { toast('Hoy ya no cabe antes de dormir'); break; }
       M[id] = { start: st }; save(); toast(`${b0.title}: a las ${E.fmt(st % 1440)}`); break; }
     case 'mv-tomorrow': { const t = (S.tasks || []).find(x => x.id === id); if (!t) break; t.date = E.addDays(a.dataset.d || n.date, 1); t.updatedAt = Date.now(); save(); toast(`${t.title}: mañana`); break; }
-    case 'hs-all': go('ano'); setTimeout(() => document.querySelector('.hfull')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 500); break;
+    case 'hs-all': go('f/fisico'); break;
     case 'hmetric': healthMetric(v); break;
     case 'hs-goal': compositeSheet(null, structuredClone(E.HEALTHSPAN_TEMPLATE)); break;
     case 'rem-new': remSheet(); break; case 'rem-edit': closeSheet(); remSheet((S.reminders || []).find(r => r.id === id)); break;
@@ -2173,7 +2251,7 @@ function captureSheet() {
   inp.oninput = () => { sh.querySelector('#capprev').innerHTML = inp.value ? capChip(E.parseCapture(inp.value, S, now().date, now().min)) : ''; };
 }
 // Seguimiento de objetivos: pocas opciones, las que tienen sentido para lo que escribes
-const TRK_KW = { sleepHours: 'dorm sueño', sleepPerf: 'dorm sueño', sleepConsistency: 'dorm sueño regular constan', steps: 'paso caminar', recovery: 'recup', hrv: 'vfc hrv', rhr: 'pulso reposo', strain: 'esfuerzo strain', weight: 'peso kilo adelgaz', pages: 'leer página lectura', booksDone: 'libro leer lectura', studyMin: 'estudi enfoque concentr', mood: 'ánimo feliz humor', portfolio: 'cartera invert', portfolioRet: 'rentab invert', aport: 'ahorr aport', runKmW: 'correr km carrera', rideKm: 'bici', duoXp: 'duolingo idioma', duoStreak: 'duolingo racha idioma', commits: 'github código', papers: 'paper artículo investig', spend: 'gasto gastar', income: 'ingreso', balance: 'saldo banco', mindful: 'medit mindful' };
+const TRK_KW = { sleepHours: 'dorm sueño', sleepPerf: 'dorm sueño', sleepConsistency: 'dorm sueño regular constan', steps: 'paso caminar', recovery: 'recup', hrv: 'vfc hrv', rhr: 'pulso reposo', strain: 'esfuerzo strain', weight: 'peso kilo adelgaz', pages: 'leer página lectura', booksDone: 'libro leer lectura', studyMin: 'estudi enfoque concentr', mood: 'ánimo feliz humor', portfolio: 'cartera invert', portfolioRet: 'rentab invert', aport: 'ahorr aport', runKmW: 'correr km carrera', rideKm: 'bici', commits: 'github código', papers: 'paper artículo investig', spend: 'gasto gastar', income: 'ingreso', balance: 'saldo banco', mindful: 'medit mindful' };
 function trackOpts() {
   const o = [];
   for (const h of S.habits || []) { o.push({ v: 'count:habit:' + h.id, l: `Días con «${h.title}»`, k: h.title.toLowerCase(), ok: true }); o.push({ v: 'streak:habit:' + h.id, l: `Racha de «${h.title}»`, k: h.title.toLowerCase() + ' racha', ok: true }); }
@@ -2232,7 +2310,8 @@ function applyConfig(c) {
   for (const x of c.examenes || []) { const o = S.tasks.find(t => !S.deleted?.[t.id] && t.date === x.date && ['examen', 'parcial'].includes(t.type) && eq(t.subject || t.title, x.subject)); const v = { type: x.type || 'examen', subject: x.subject, title: x.subject, date: x.date, time: x.time, leave: x.leave, updatedAt: Date.now() }; if (o) Object.assign(o, v); else S.tasks.push({ id: E.uid(), done: false, created: now().date, ...v }); }
   const bad = []; for (const l of c.apuntar || []) { const x = E.parseCapture(l, S, now().date, now().min); if (!x || ['none', 'error'].includes(x.kind)) bad.push(l); else E.applyCapture(S, x, now().date); }
   ensureStart(); S.setupDone = true;
-  if (c.creatina) { addCreatine(true); setCreatine(c.creatina); }
+  if (c.creatina) { addCreatine(true); setCreatine('auto'); }
+  if (c.facciones) { S.m_tri = false; }
   if (c.aprobar) { const d = S.settings.startDate > now().date ? S.settings.startDate : now().date; const k = E.weekKey(d); S.weeks[k] = { ...(S.weeks[k] || {}), days: S.weeks[k]?.days || {}, approved: true, approvedAt: Date.now() }; }
   return bad;
 }
@@ -2246,7 +2325,7 @@ function cfgSheet() {
   const sh = sheet(`<h3>Pegar mi configuración</h3><div class="sub">Pega el texto entero y pulsa Aplicar. Antes te enseño lo que se va a poner.</div><textarea class="field" id="cfgt" style="min-height:150px;margin-top:14px;font-size:16px" placeholder="{ … }"></textarea><div id="cfgp"></div><button class="btn primary block" id="cfgb" style="margin-top:14px" disabled>Aplicar</button>`);
   let c = null; const ta = sh.querySelector('#cfgt'), bt = sh.querySelector('#cfgb');
   ta.oninput = () => { c = cfgRead(ta.value); bt.disabled = !c; const L = c && [['objetivos', 'Objetivos'], ['rutinas', 'Rutinas', 'name'], ['habitos', 'Hábitos'], ['fijos', 'Horario fijo'], ['examenes', 'Exámenes', 'subject'], ['lugares', 'Lugares', 'name'], ['programas', 'Cada semana'], ['comidas', 'Comidas', 'name']].filter(([k]) => c[k]?.length); sh.querySelector('#cfgp').innerHTML = c ? `<div class="facts" style="margin-top:12px">${L.map(([k, l, p = 'title']) => `<div><span>${l}</span><p>${c[k].map(x => esc(x[p] || 'Healthspan')).join(', ')}</p></div>`).join('')}</div>${c.limpiar ? '<div class="sub">Sustituye lo que ya habías puesto.</div>' : oldOnes(c)}` : ta.value.trim() ? '<div class="sub" style="margin-top:10px">Falta un trozo: copia el texto entero, desde la primera llave hasta la última.</div>' : ''; };
-  bt.onclick = () => { if (!c) return; const kill = [...sh.querySelectorAll('[data-old]:checked')].map(x => x.dataset.old); const bad = applyConfig(c); for (const id of kill) { tomb(id); S.habits = S.habits.filter(x => x.id !== id); S.goals = S.goals.filter(x => x.id !== id); S.recurring = S.recurring.filter(x => x.id !== id); } closeSheet(); save(false); go('hoy'); draw(); if (c.creatina && !addCreatine(true)) { setTimeout(() => healthSheet('auto:creatina'), 450); return; } toast(bad.length ? `Hecho. No entendí: ${bad.join('; ')}` : 'Todo puesto'); };
+  bt.onclick = () => { if (!c) return; const kill = [...sh.querySelectorAll('[data-old]:checked')].map(x => x.dataset.old); const bad = applyConfig(c); triMigrate(); for (const id of kill) { tomb(id); S.habits = S.habits.filter(x => x.id !== id); S.goals = S.goals.filter(x => x.id !== id); S.recurring = S.recurring.filter(x => x.id !== id); } closeSheet(); save(false); go('hoy'); draw(); if (c.creatina && !addCreatine(true)) { setTimeout(() => healthSheet('auto:creatina'), 450); return; } toast(bad.length ? `Hecho. No entendí: ${bad.join('; ')}` : 'Todo puesto'); };
 }
 function goalSheet(g) {
   if (g?.auto?.type === 'composite') return compositeSheet(g);
@@ -2306,6 +2385,30 @@ function placeSheet(pl, after) {
   sh.querySelector('#pldel')?.addEventListener('click', () => { tomb(pl.id); S.places = S.places.filter(x => x.id !== pl.id); closeSheet(); save(); });
   window.__placeAfter = after || null;
 }
+// Un solo sitio para añadir: evento de un día, algo semanal o un hábito diario
+function eventSheet(o = {}) {
+  const x = o.e || o.r || o.x || {}, id = x.id || '', rep = o.rep || 'once', fa = x.faction || (o.x ? 'profesional' : 'personal'); const st = o.x ? x.time : x.start, mins = o.x ? (x.duration || x.minutes || 120) : x.minutes; const en = o.r ? x.end : st ? E.fmt(E.hm(st) + (mins || 60)) : '';
+  const sh = sheet(`<h3>${id ? 'Editar' : 'Nuevo'}</h3><form data-sheet="event" data-id="${id}" data-k="${o.r ? 'rec' : o.x ? 'task' : o.e ? 'cap' : ''}" data-d="${o.date}"><input class="field" name="title" value="${esc(o.x ? x.subject || x.title : x.title || '')}" placeholder="Comida, misa, voluntariado…" required aria-label="Qué" style="margin:12px 0 14px;font-size:19px;font-weight:600">
+    ${id ? `<input type="hidden" name="rep" value="${rep}">` : `<div class="seg" id="evrep">${[['once', 'Un día'], ['week', 'Cada semana'], ['day', 'Cada día']].map(([k, l]) => `<button type="button" class="${k === rep ? 'on' : ''}" data-rep="${k}">${l}</button>`).join('')}</div><input type="hidden" name="rep" value="${rep}">`}
+    <div data-for="once" ${rep !== 'once' ? 'hidden' : ''}><label class="lab">Día</label><input class="field" type="date" name="date" value="${o.date}"></div>
+    <div data-for="week" ${rep !== 'week' ? 'hidden' : ''}><label class="lab">Días</label>${daysPicker('d', x.days || [E.isoDow(o.date)])}</div>
+    <div class="grid2"><div><label class="lab">Empieza</label><input class="field" type="time" name="start" value="${st || ''}" required></div><div><label class="lab">Termina</label><input class="field" type="time" name="end" value="${en}" required></div></div>
+    <label class="lab">Facción</label><div class="seg" id="evfac">${S.factions.map(f => `<button type="button" class="${f.id === fa ? 'on' : ''}" data-fac="${f.id}">${esc(f.name)}</button>`).join('')}</div><input type="hidden" name="faction" value="${fa}">
+    ${o.x || !(S.places || []).some(z => !S.deleted?.[z.id]) ? '' : `<label class="lab">Dónde</label><select class="field" name="placeId">${placeOpts(x.placeId)}</select>`}
+    ${id ? '' : `<div data-for="once" class="li" style="padding:14px 0 0"><div class="grow">Es un examen</div><input class="toggle" type="checkbox" name="exam"></div>`}
+    <div style="margin-top:20px"><button class="btn primary block">${id ? 'Guardar' : 'Añadir'}</button></div>${id ? `<button type="button" class="btn danger block" style="margin-top:10px" data-a="ev-del" data-k="${o.r ? 'rec' : o.x ? 'task' : 'cap'}" data-id="${id}" data-d="${o.date}">Quitar</button>` : ''}</form>`);
+  const f = sh.querySelector('form'); const pick = (sel, key, name, cb) => sh.querySelectorAll(sel + ' button').forEach(b => b.onclick = () => { sh.querySelectorAll(sel + ' button').forEach(z => z.classList.toggle('on', z === b)); f[name].value = b.dataset[key]; cb?.(b.dataset[key]); });
+  pick('#evrep', 'rep', 'rep', (v) => sh.querySelectorAll('[data-for]').forEach(z => z.hidden = z.dataset.for !== v)); pick('#evfac', 'fac', 'faction');
+}
+function saveEvent(d, f) {
+  const id = f.dataset.id, k = f.dataset.k, title = d.title.trim(), t = Date.now(); let mins = E.hm(d.end) - E.hm(d.start); if (mins < 0) mins += 1440; if (!mins) { toast('Pon a qué hora termina'); return false; }
+  const base = { title, faction: d.faction || null, updatedAt: t };
+  if (k === 'task' || (d.exam && d.rep === 'once')) { S.tasks ??= []; const x = id ? S.tasks.find(z => z.id === id) : { id: E.uid(), type: 'examen', done: false }; Object.assign(x, { title, subject: title, date: d.date, time: d.start, duration: mins, updatedAt: t }); if (!id) S.tasks.push(x); }
+  else if (d.rep === 'week') { const days = daysFrom(d); if (!days.length) { toast('Elige al menos un día'); return false; } if (d.end <= d.start) { toast('Termina antes de empezar'); return false; } const x = id ? S.recurring.find(z => z.id === id) : { id: E.uid(), from: now().date }; Object.assign(x, base, { days, start: d.start, end: d.end, placeId: d.placeId || null }); if (!id) (S.recurring ??= []).push(x); }
+  else if (d.rep === 'day') { if (d.end <= d.start) { toast('Termina antes de empezar'); return false; } (S.recurring ??= []).push({ id: E.uid(), ...base, days: [1, 2, 3, 4, 5, 6, 7], start: d.start, end: d.end, placeId: d.placeId || null, from: now().date, check: true }); }
+  else { S.extraBlocks ??= {}; const from = f.dataset.d; const o = id ? (S.extraBlocks[from] || []).find(z => z.id === id) : null; const x = { ...(o || {}), ...base, id: id && from === d.date ? id : 'cap:' + E.uid(), kind: 'fixed', start: d.start, minutes: mins, placeId: d.placeId || undefined }; if (o) { S.extraBlocks[from] = S.extraBlocks[from].filter(z => z.id !== id); if (x.id !== id) tomb(id); } (S.extraBlocks[d.date] ??= []).push(x); if (route() === 'semana') { calD = d.date === now().date ? null : d.date; calM = d.date.slice(0, 7); } }
+  return true;
+}
 function recurringSheet() {
   sheet(`<h3>Bloque fijo</h3><form data-sheet="recurring"><label class="lab">Título</label><input class="field" name="title" placeholder="Clase particular" required><label class="lab">Días</label>${daysPicker('d')}
     <div class="grid2"><div><label class="lab">Empieza</label><input class="field" type="time" name="start" required></div><div><label class="lab">Termina</label><input class="field" type="time" name="end" required></div></div>
@@ -2315,7 +2418,6 @@ function recurringSheet() {
 // ideas de objetivos con seguimiento automático (solo salen las de apps que tienes conectadas)
 const GOAL_IDEAS = [
   { title: 'Leer 24 libros este año', metric: 'booksDone', target: 24, deadline: true }, { title: 'Leer 150 páginas a la semana', metric: 'pages', target: 150 },
-  { title: 'Duolingo 365 días seguidos', metric: 'duoStreak', target: 365 }, { title: '500 XP de Duolingo a la semana', metric: 'duoXp', target: 500 },
   { title: '20 h de enfoque a la semana', metric: 'studyMin', target: 1200 }, { title: 'Guardar 3 papers a la semana', metric: 'papers', target: 3 },
   { title: '10 commits a la semana', metric: 'commits', target: 10 }, { title: '20 km corriendo a la semana', metric: 'runKmW', target: 20 },
   { title: 'Gastar menos de 150 € a la semana', metric: 'spend', target: 150 },
@@ -2351,7 +2453,7 @@ function habitSheet(h) {
     <div class="li" style="padding:14px 0 4px"><div class="grow">También en exámenes y días cargados<div class="sub">Por defecto esos días solo quedan los críticos</div></div><input class="toggle" type="checkbox" name="always" ${h?.always ? 'checked' : ''}></div>
     <div class="li" style="padding:10px 0"><div class="grow">Crítico<div class="sub">Si no lo haces, bloquea el móvil</div></div><input class="toggle" type="checkbox" name="critical" ${h?.critical ? 'checked' : ''}></div><div class="li" style="padding:0 0 14px"><div class="grow">Privado (no sale en Hoy)</div><input class="toggle" type="checkbox" name="private" ${h?.private ? 'checked' : ''}></div>
     <label class="lab">Se marca solo con</label><select class="field" name="link"><option value="">Nada (lo marco yo)</option>${metricOptions(h?.link?.metric || '', true)}</select>
-    <div class="tiny" style="margin:6px 0 14px">Ej.: Duolingo → XP de Duolingo; Lectura → Páginas leídas; Estudio → Horas de estudio (cuenta 1 minuto o más).</div><button class="btn primary block">${h ? 'Guardar' : 'Añadir'}</button></form>`);
+    <div class="tiny" style="margin:6px 0 14px">Ej.: Lectura → Páginas leídas; Estudio → Horas de estudio (cuenta 1 minuto o más).</div><button class="btn primary block">${h ? 'Guardar' : 'Añadir'}</button></form>`);
 }
 function routineSheet(r) {
   const sh = sheet(`<h3>${r ? 'Editar rutina' : 'Nueva rutina'}</h3><form data-sheet="routine" data-id="${r?.id || ''}"><label class="lab">Nombre</label><input class="field" name="name" value="${esc(r?.name || '')}" placeholder="Push" required>
@@ -2434,6 +2536,7 @@ function sheetSubmit(kind, data, f) {
   if (kind === 'projlog') { const p = S.projects.find(p => p.id === id); (p.log ??= []).push({ date: n.date, text: data.text, value: Number(data.value) || null }); if (p.metric && data.value) p.metric.current = (p.metric.current || 0) + Number(data.value); toast('Avance registrado'); }
   if (kind === 'apt') S.aptitude.months[f.dataset.m] = { title: data.title, steps: data.steps.split('\n').map(x => x.trim()).filter(Boolean), minutes: Number(data.minutes) || 15 };
   if (kind === 'faction') { if (id) S.factions = S.factions.map(x => x.id === id ? { ...x, name: data.name, color: data.color, prio: data.prio || undefined, updatedAt: Date.now() } : x); else S.factions.push({ id: E.uid(), name: data.name, color: data.color, prio: data.prio || undefined }); }
+  if (kind === 'event') { if (!saveEvent(data, f)) return; }
   if (kind === 'recurring') { const days = daysFrom(data); if (!days.length) return toast('Elige al menos un día'); S.recurring.push({ id: E.uid(), title: data.title, days, start: data.start, end: data.end, placeId: data.placeId || null, faction: data.faction || null, critical: !!data.critical, to: data.to || undefined }); }
   if (kind === 'program') { saveProgram(f, data); }
   if (kind === 'wroutine') { S.profile.wake ??= {}; S.profile.wake.routine = [...f.querySelectorAll('.wrrow')].map(r => ({ t: r.querySelector('[name=wr]').value.trim(), days: (r.querySelector('[data-dcg] input').value || '').split(',').filter(Boolean).map(Number) })).filter(x => x.t); closeSheet(); save(); toast('Rutina guardada'); return; }
@@ -2472,7 +2575,7 @@ function sheetSubmit(kind, data, f) {
   if (kind === 'srs-add') { const p = S.programs.find(x => x.id === f.dataset.id); if (data.title?.trim()) { E.srsAdd(p, data.title.trim(), now().date); p.updatedAt = Date.now(); save(); toast('Añadido al repaso'); } return; }
   if (kind === 'pos') { S.finance ??= {}; S.finance.positions ??= []; const id0 = f.dataset.id; const x = id0 ? S.finance.positions.find(z => z.id === id0) : { id: E.uid() }; Object.assign(x, { kind: data.kind, symbol: (data.symbol || '').trim().toUpperCase().replace(/\s/g, ''), name: data.name || data.q || data.symbol, qty: Number(String(data.qty).replace(',', '.')) || 0, cost: data.cost === '' ? null : Number(String(data.cost).replace(',', '.')), price: data.price === '' ? null : Number(String(data.price).replace(',', '.')), cgId: data.cgId || undefined, updatedAt: Date.now() }); if (x.kind === 'cripto' && !x.cgId) x.cgId = x.name?.toLowerCase(); if (!id0) S.finance.positions.push(x); closeSheet(); save(); api(`connect/prices/refresh?u=${UID}`).then(r => { SERVER.whoop = { ...(SERVER.whoop || {}), ext: { ...(SERVER.whoop?.ext || {}), prices: r.prices }, history: r.history }; draw(); }).catch(() => {}); return; }
   if (kind === 'bank') { S.training.bank ??= []; const id0 = f.dataset.id; const x = id0 ? S.training.bank.find(z => z.id === id0) : { id: E.uid() }; Object.assign(x, { name: data.name.trim(), muscles: String(data.muscles || '').split(',').filter(Boolean), equip: data.equip, notes: data.notes, updatedAt: Date.now() }); if (!x.muscles.length) x.muscles = musclesOf(x.name); if (!id0) S.training.bank.push(x); }
-  if (kind === 'book') { const R = E.readingOf(S); const id = f.dataset.id; const b = id ? R.books.find(x => x.id === id) : { id: E.uid(), cur: 0 }; Object.assign(b, { title: data.title.trim(), author: data.author.trim(), pages: Number(data.pages) || null, status: data.status, cover: data.cover || b.cover || '', updatedAt: Date.now() }); if (b.status === 'reading') b.start ??= now().date; if (b.status === 'done') { b.end ??= now().date; if (b.pages) b.cur = b.pages; } if (!id) R.books.push(b); }
+  if (kind === 'book') { const R = E.readingOf(S); const id = f.dataset.id; const b = id ? R.books.find(x => x.id === id) : { id: E.uid(), cur: 0 }; Object.assign(b, { title: data.title.trim(), pages: Number(data.pages) || null, status: data.status, updatedAt: Date.now() }); if (b.status === 'reading') b.start ??= now().date; if (b.status === 'done') { b.end ??= now().date; if (b.pages) b.cur = b.pages; } if (!id) R.books.push(b); }
   if (kind === 'page') { const b = S.reading.books.find(x => x.id === f.dataset.id); const d0 = E.logPage(S, now().date, f.dataset.id, data.page); closeSheet(); save(); toast(b.status === 'done' ? `${b.title}: terminado.` : `+${d0} páginas`); return; }
   if (kind === 'habit') { const days = daysFrom(data); const hx = f.dataset.id && S.habits.find(x => x.id === f.dataset.id); const hv = { id: hx?.id || E.uid(), always: !!data.always, title: data.title, faction: data.faction || null, minutes: Math.max(1, Number(data.minutes) || 0) || 5, check: data.type === 'check', when: data.type === 'night' ? 'night' : (data.when || undefined), at: data.type === 'block' && data.at ? data.at : undefined, days: days.length ? days : undefined, from: hx?.from, to: data.to || undefined, critical: !!data.critical, private: !!data.private, action: hx?.action, passive: hx?.passive, antesDe: hx?.antesDe, link: data.link ? { metric: data.link, min: 1 } : undefined }; if (hx) Object.assign(hx, hv, { updatedAt: Date.now() }); else S.habits.push(hv); }
   if (kind === 'rpaste') { const DN = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']; const nrm = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

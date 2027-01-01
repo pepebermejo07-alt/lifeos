@@ -87,7 +87,7 @@ La app te da las dos URL exactas en **Ajustes → Atajos de iOS**. En el iPhone:
 Cuando estés bloqueado, al abrir esas apps saltará la pantalla de bloqueo con los motivos. Para salir: hazlo (botón *Ya lo he hecho* o *Hito cumplido*) o **justifícalo** con una excusa de al menos 20 caracteres. Las excusas quedan registradas y aparecen en el balance del domingo.
 
 **Qué bloquea** (todo se cambia en Ajustes → Bloqueo):
-- Un bloque **crítico** sin marcar 30 min después de terminar (despertar, entreno, Duolingo, estudio de examen, voluntariado, cierre del día).
+- Un bloque **crítico** sin marcar 30 min después de terminar (despertar, entreno, estudio de examen, voluntariado, cierre del día).
 - Un hito marcado como **«Bloquea»** que se pasa de fecha (en Mi 2027 → Próximos hitos; de inicio ninguno bloquea).
 - El **balance del domingo** sin hacer a partir de las 21:00.
 - Una semana por debajo del **60 %** a partir del jueves.
@@ -113,7 +113,6 @@ En **Ajustes → Conexiones** cada app tiene sus pasos dentro. Resumen:
 
 | Área | App | Qué necesitas | Qué hace en LifeOS |
 |---|---|---|---|
-| Idiomas | Duolingo | Tu usuario (perfil público) | Racha y XP diarios; marca solo tu hábito |
 | Investigación | Zotero | User ID + clave de solo lectura | Papers guardados por semana |
 | Proyectos | GitHub | Usuario (token opcional) | Commits por semana |
 | Entreno | Strava | STRAVA_CLIENT_ID/SECRET en Vercel y suscripción | Km corriendo y en bici (el coach IA no los ve) |
@@ -197,7 +196,7 @@ Lectura y enfoque no necesitan otra app: están dentro de LifeOS (Hoy → Lectur
 - **Lugares** (Ajustes → Lugares): nombre, dirección y lo que tardas en ir y en volver. Úsalos en un bloque fijo (voluntariado), en el cuatrimestre (dónde son las clases) y en Entreno (tu gimnasio). LifeOS pone la ida y la vuelta y no te mete nada encima. «Cómo llegar» abre Mapas.
 - Al escribir, «… a las 21:30 en Voluntariado» usa ese lugar.
 - **Duración del gym**: si la rutina no dice minutos, se calcula con tus series (4x8…), descansos y calentamiento, y se suma la ida y vuelta de tu gimnasio.
-- **Hábitos**: siempre dices cuánto duran. Si escribes «duolingo todos los días» sin minutos, te lo pregunta.
+- **Hábitos**: siempre dices cuánto duran. Si escribes «meditar todos los días» sin minutos, te lo pregunta.
 - **Suplementos** (Salud → Cuerpo): qué, cuánto y cuándo (al levantarte, con una comida, antes o después del gym, antes de dormir o a una hora). Cada uno tiene su aviso y se marca. O escribe «creatina 5 g cada mañana».
 
 ## 7b10. El cielo, suplementos y «Cambiar por…»
@@ -240,7 +239,14 @@ En Hoy (antes de empezar) o en Ajustes, «Pegar mi configuración»: pegas el te
 - **Mapa del cuerpo y fuerza**: en Salud, Entreno, ves qué músculos llevas trabajados esta semana y cómo sube tu fuerza en cada ejercicio.
 - **Solo lo básico**: en Ajustes, Planificación, pones hasta qué día quieres solo lo mínimo (sin gimnasio, estudio, comidas ni bloqueos).
 - **Misa**: domingos y días de precepto en San Fernando. Por la tarde, o por la mañana si es un día con clase. Si tienes algo a esa hora, busca otra misa del mismo día. Se quita en Ajustes, Calendario oficial.
-- **Hoy, sencillo**: solo lo siguiente, el plan y dónde apuntar. «Ver más» enseña el resto. Duolingo se marca con un toque (su conexión ya no funciona).
+- **Hoy, sencillo**: solo lo siguiente, el plan y dónde apuntar. «Ver más» enseña el resto.
+
+- **Tres facciones**: Físico, Personal y Profesional. En Hoy hay una tarjeta de cada una; al tocarla se abre lo suyo.
+- **Calendario**: el mes con tus objetivos y eventos. «Añadir» vale para un día, cada semana o cada día. Toca algo tuyo para cambiarlo o quitarlo.
+- **Creatina**: la app elige la hora cada día (noche, en casa, a una hora del café) y la mueve si tienes algo.
+- **Libro**: título y páginas, lo que escribes tú. No se busca en ningún sitio.
+- **Whoop**: se mira cada 15 minutos. Avisa si añade algo a la agenda y si una métrica entra o sale de su meta. VO₂ máx y masa magra se apuntan a mano.
+- **Cuerpo**: lo de hoy va encendido y lo entrenado se apaga cada día. El contorno es tu recuperación y el corazón late a tu pulso en reposo.
 
 ## 7c. Atajos y Siri
 

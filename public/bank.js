@@ -29,10 +29,18 @@ export function spaceSupps(blocks, supps, bed, home = () => true) {
   }
   if (bed != null) for (const b of blocks) if (['habit', 'supp'].includes(b.kind) && hasCaffeine(b) && b.start > bed - 530) { b.late = bed - 530; b.detail = [b.detail, `para dormir bien, mejor antes de las ${fmt(b.late)}`].filter(Boolean).join(', '); }
 }
+// La hora la pone la app: por la noche, en casa, lejos del café y sin pisar nada. Si no cabe, el hueco más cercano
+export function freeSpot(blocks, sp, home, wake, bed) {
+  const probe = { id: 'supp:' + sp.id, title: sp.name }; const B = blocks.filter(b => !['supp', 'remind'].includes(b.kind) && b.end > b.start && !b.ghost);
+  const end = (bed ?? 23 * 60 + 45) - 10, ini = (wake ?? 480) + 15, pref = Math.min(21 * 60, end - 30);
+  const C = []; for (let t = ini; t <= end - 5; t += 5) C.push(t); C.sort((a, b) => Math.abs(a - pref) - Math.abs(b - pref) || b - a);
+  const clear = (t) => !B.some(b => b.start < t + 5 && b.end > t); const ok = (t) => !hits(probe, t, blocks).length;
+  return C.find(t => home(t) && clear(t) && ok(t)) ?? C.find(t => home(t) && ok(t)) ?? C.find(clear) ?? pref;
+}
 // lvl: 3 sólida · 2 útil en casos concretos · 1 poca
 export const SUPPS = [
-  { id: 'creatina', name: 'Creatina', lvl: 3, para: 'Fuerza y potencia en el gym. En carrera de fondo aporta poco.', when: 'breakfast', dose: () => '3,4 g de monohidrato',
-    how: (k) => `Todos los días, también los que no entrenas. No hace falta fase de carga. La hora casi da igual: elige una que no se te olvide.${k ? ` La ISSN maneja 3–5 g al día; aquí uso el límite de la AESAN: 3 g de creatina, que son 3,4 g de monohidrato.` : ''}`, ojo: 'En el primer mes puedes subir 1–2 kg de agua: no es grasa. No la tomes con enfermedad renal.', junta: 'Café: algunos estudios ven que tomarla a diario con cafeína le resta efecto y puede sentar mal al estómago; otros no ven nada. Por precaución la separo 1 hora de tu café.', src: ['aesan', 'issn', 'ods', 'crecaf'] },
+  { id: 'creatina', name: 'Creatina', lvl: 3, para: 'Fuerza y potencia en el gym. En carrera de fondo aporta poco.', when: 'auto', dose: () => '3,4 g de monohidrato',
+    how: (k) => `Todos los días, también los que no entrenas. No hace falta fase de carga. La hora casi da igual: la pongo yo por la noche, en casa y lejos del café, y la muevo si tienes algo.${k ? ` La ISSN maneja 3–5 g al día; aquí uso el límite de la AESAN: 3 g de creatina, que son 3,4 g de monohidrato.` : ''}`, ojo: 'En el primer mes puedes subir 1–2 kg de agua: no es grasa. No la tomes con enfermedad renal.', junta: 'Café: algunos estudios ven que tomarla a diario con cafeína le resta efecto y puede sentar mal al estómago; otros no ven nada. Por precaución la separo 1 hora de tu café.', src: ['aesan', 'issn', 'ods', 'crecaf'] },
   { id: 'proteina', name: 'Proteína en polvo', lvl: 3, para: 'Solo si con la comida no llegas a tu proteína.', when: 'postgym', rest: true, dose: () => 'Un cazo, según la etiqueta',
     how: (k) => `Es comida cómoda, no un extra. ${k ? `Con ${es(k)} kg, el rango para deportistas es de ${Math.round(k * 1.2)} a ${Math.round(k * 2)} g de proteína al día en total.` : 'Apunta tu peso y te digo tu rango diario.'}`, ojo: 'Si ya llegas comiendo, no añade nada.', src: ['ods'] },
   { id: 'cafeina', key: true, name: 'Cafeína antes de entrenar', lvl: 3, para: 'Carreras y series. En pesas ayuda menos.', when: 'pregym', dose: (k) => `Hasta ${Math.min(200, Math.round((k || 60) * 3 / 10) * 10)} mg de una vez`,
